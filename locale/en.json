@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Pretty Printing",
+    "description": "Semantic highlighting, CST layout, and optional full formatting for Bash, Fish, and PowerShell tool commands, with original-command copying.",
+    "detail": "docs/DETAIL.md"
+  }
+}

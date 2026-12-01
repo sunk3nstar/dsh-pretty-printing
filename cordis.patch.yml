@@ -1,0 +1,3 @@
+- insert:
+    - id: pretty-printing
+      name: 'dsh-pretty-printing'

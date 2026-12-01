@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "美化打印",
+    "description": "为 Bash、Fish、PowerShell 工具命令提供语义高亮、CST 布局和可选完整格式化，保留原始命令复制。",
+    "detail": "docs/DETAIL.md"
+  }
+}

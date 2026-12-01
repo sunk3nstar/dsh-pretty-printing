@@ -1,0 +1,81 @@
+import type { Context } from '@deepseek-ai/cordis'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import Schema from '@deepseek-ai/schemastery'
+import fishFormatterModule from './fish-format.cjs'
+import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig } from './contracts.ts'
+
+export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig } from './contracts.ts'
+const { createFishFormatter } = fishFormatterModule
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    prettyPrinting: PrettyPrintingService
+  }
+}
+
+type ConfigSection<T> = T | { get(): T }
+
+function sectionValue<T>(section: ConfigSection<T>): T {
+  return typeof section === 'object' && section !== null && 'get' in section && typeof section.get === 'function'
+    ? section.get()
+    : section as T
+}
+
+function preferenceSnapshot(config: {
+  bash: ConfigSection<PrettyPrintingConfig['bash']>
+  fish: ConfigSection<PrettyPrintingConfig['fish']>
+  powershell: ConfigSection<PrettyPrintingConfig['powershell']>
+}): PrettyPrintingConfig {
+  return {
+    bash: sectionValue(config.bash),
+    fish: sectionValue(config.fish),
+    powershell: sectionValue(config.powershell),
+  }
+}
+
+type RuntimeConfig = {
+  [K in keyof PrettyPrintingConfig]: ConfigSection<PrettyPrintingConfig[K]>
+}
+
+export default class PrettyPrintingService extends TypertRemoteService {
+  static inject = ['subprocess', 'workingDirectory']
+  static Config = Schema.object({
+    bash: Schema.object({
+      enabled: Schema.boolean().default(true).description('启用 Bash 美化打印；关闭后仍保留语法高亮'),
+      engine: Schema.union([Schema.const('sh-syntax'), Schema.const('tree-sitter')]).default('sh-syntax').description('Bash 格式化工具；Tree-sitter 仅做结构化布局'),
+    }).default({}).volatile(),
+    fish: Schema.object({
+      enabled: Schema.boolean().default(true).description('启用 Fish 美化打印；关闭后仍保留语法高亮'),
+      engine: Schema.union([Schema.const('fish-indent'), Schema.const('tree-sitter')]).default('fish-indent').description('Fish 格式化工具；fish-indent 是本机可选 Host 后端'),
+    }).default({}).volatile(),
+    powershell: Schema.object({
+      enabled: Schema.boolean().default(true).description('启用 PowerShell 美化打印；关闭后仍保留语法高亮'),
+      engine: Schema.union([Schema.const('prettier'), Schema.const('tree-sitter')]).default('prettier').description('PowerShell 格式化工具；Tree-sitter 仅做结构化布局'),
+    }).default({}).volatile(),
+  })
+  private formatFishSource: ReturnType<typeof createFishFormatter>
+
+  constructor(ctx: Context, private readonly config: RuntimeConfig) {
+    super(ctx, 'prettyPrinting')
+    const host = ctx as any
+    host.on('webserver/index-inject', (table: unknown[]) => {
+      table.push({ kind: 'global', name: '__DSH_PRETTY_PRINTING_CONFIG__', value: preferenceSnapshot(config) })
+    })
+    this.formatFishSource = createFishFormatter({
+      resolveExecutable: (command, signal) => host.subprocess.resolveExecutable(command, undefined, signal),
+      spawn: spec => host.subprocess.spawn(spec),
+      cwd: host.workingDirectory.defaultDirectory,
+    })
+  }
+
+  @Remote('preferences')
+  preferences(signal: AbortSignal): PrettyPrintingConfig {
+    void signal
+    return preferenceSnapshot(this.config)
+  }
+
+  @Remote('formatFish')
+  async formatFish(request: FishFormatRequest, signal: AbortSignal): Promise<FishFormatResult> {
+    return this.formatFishSource(request?.text, signal)
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "dsh-pretty-printing",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": { "types": "./src/host.ts" },
+    "./contracts": { "types": "./src/contracts.ts" },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    }
+  },
+  "files": [
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map"
+  ]
+}

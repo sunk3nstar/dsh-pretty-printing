@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@deepseek-ai/dsh-typert-protocol": ["packages/typert-protocol/src/index.ts"]
+    }
+  },
+  "files": [],
+  "references": [
+    { "path": "./packages/pretty-printing/tsconfig.json" },
+    { "path": "./packages/typert-protocol/tsconfig.json" }
+  ]
+}

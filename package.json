@@ -1,0 +1,83 @@
+{
+  "name": "dsh-pretty-printing",
+  "version": "0.2.1",
+  "private": true,
+  "description": "Syntax-highlight and CST-format Shell tool commands and embedded scripts in DeepSeek Harness.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./typert-workspace/packages/pretty-printing/src/host.ts",
+      "default": "./index.js"
+    },
+    "./client": "./client.js",
+    "./contracts": {
+      "types": "./typert-workspace/packages/pretty-printing/src/contracts.ts"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./palette.json": "./palette.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "palette.json",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
+    "typert-workspace/packages/pretty-printing/src",
+    "icon.svg"
+  ],
+  "scripts": {
+    "build:typert": "node scripts/generate-typert.mjs",
+    "build:client": "node -e \"require('./src/palette.cjs').paletteStyle()\" && esbuild src/client.js --bundle --format=iife --platform=browser --loader:.wasm=binary --alias:prettier=./node_modules/prettier/standalone.mjs --external:react --external:fs --external:fs/promises --outfile=client.js",
+    "build:host": "tsc -p typert-workspace/packages/pretty-printing/tsconfig.json && node -e \"require('fs').copyFileSync('typert-workspace/packages/pretty-printing/src/fish-format.cjs','typert-workspace/packages/pretty-printing/lib/host/fish-format.cjs')\" && esbuild typert-workspace/packages/pretty-printing/lib/host/host.js --bundle --format=esm --platform=node --packages=external --outfile=index.js",
+    "build": "npm run build:typert && npm run build:client && npm run build:host",
+    "pretest": "npm run build:host",
+    "test": "node --test test/*.test.cjs test/*.test.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "^0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "@esdmr/tree-sitter-fish": "^3.7.1-2",
+    "@lumis-sh/wasm-powershell": "^0.26.7",
+    "prettier": "^3.9.0",
+    "prettier-plugin-powershell": "^2.2.1",
+    "prismjs": "^1.30.0",
+    "sh-syntax": "^0.8.7",
+    "tree-sitter-bash": "^0.25.1",
+    "web-tree-sitter": "^0.26.11"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-typert-generator": "^0.2.2-rc.5",
+    "esbuild": "^0.25.10",
+    "typescript": "^6.0.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-tool"
+      ]
+    }
+  }
+}

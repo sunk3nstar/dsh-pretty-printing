@@ -1,0 +1,17 @@
+{
+  "shell-command": "var(--shiki-token-function, var(--dsw-alias-state-success-primary))",
+  "shell-subcommand": "var(--shiki-token-keyword, var(--dsw-alias-brand-primary))",
+  "shell-option": "var(--shiki-token-parameter, var(--dsw-alias-state-warn-primary))",
+  "shell-path": "var(--shiki-token-link, color-mix(in srgb, var(--dsw-alias-label-primary) 60%, var(--dsw-alias-brand-primary)))",
+  "shell-variable": "var(--shiki-token-constant, color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, var(--dsw-alias-state-warn-primary)))",
+  "shell-operator": "var(--shiki-token-punctuation, var(--dsw-alias-label-secondary))",
+  "shell-number": "var(--shiki-token-constant, var(--dsw-alias-state-warn-primary))",
+  "comment": "var(--shiki-token-comment, var(--dsw-alias-label-secondary))",
+  "keyword": "var(--shiki-token-keyword, var(--dsw-alias-brand-primary))",
+  "string": "var(--shiki-token-string, color-mix(in srgb, var(--dsw-alias-state-success-primary) 55%, var(--dsw-alias-label-primary)))",
+  "number": "var(--shiki-token-constant, var(--dsw-alias-state-warn-primary))",
+  "function": "var(--shiki-token-function, color-mix(in srgb, var(--dsw-alias-brand-primary) 65%, var(--dsw-alias-label-primary)))",
+  "variable": "var(--shiki-token-parameter, color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)))",
+  "operator": "var(--shiki-token-punctuation, var(--dsw-alias-label-secondary))",
+  "punctuation": "var(--shiki-token-punctuation, var(--dsw-alias-label-secondary))"
+}
