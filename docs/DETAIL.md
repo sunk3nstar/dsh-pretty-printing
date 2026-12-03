@@ -9,6 +9,7 @@ This bundle replaces the Bash tool view in the DeepSeek Harness Web GUI with a s
 - Uses dedicated formatters on completed, expanded commands: `sh-syntax` for Bash and Prettier with `prettier-plugin-powershell` for PowerShell. Fish optionally uses the Host's `fish_indent`. Formatter output is retokenized and laid out through embedded Tree-sitter WASM grammars. The conservative CST/scanner layout remains available when a formatter is missing, incomplete, or fails.
 - Formats top-level pipelines, `&&`/`||` condition chains, and semicolon-separated statements into indented display lines without altering the copied command. Pipelines nested in a condition stage receive one additional indent; semicolons reset to the base indent. A layout button switches between formatted and original views. Quotes, comments, substitutions, groups, compound statements, and PowerShell script blocks remain structurally intact. Each parser initializes independently with retry on failure.
 - Retains command output, working directory, exit status, inspection, and keyboard expansion.
+- Keeps the native tool card title (`Bash` / `运行命令`). Language detection only styles embedded segments and never relabels the card.
 
 ## Settings
 

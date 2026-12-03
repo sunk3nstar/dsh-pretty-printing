@@ -22,10 +22,11 @@ test('row typography remains on the host secondary-content axis', () => {
   assert.ok(source.includes('line-height:calc(24px + var(--dsh-content-font-delta,0px))'))
 })
 
-test('card title describes the outer tool without guessing an embedded interpreter', () => {
-  assert.ok(source.includes("const en = { title: 'Shell'"))
-  assert.ok(source.includes("const zh = { title: 'Shell'"))
-  assert.ok(!source.includes("title: 'Bash'"))
+test('card title matches the native tool title without guessing an embedded interpreter', () => {
+  assert.ok(source.includes("const en = { title: 'Bash'"))
+  assert.ok(source.includes("const zh = { title: '运行命令'"))
+  assert.ok(!source.includes("title: 'Fish'"))
+  assert.ok(!source.includes("title: 'PowerShell'"))
 })
 
 test('pipeline formatting is display-only and retains an original-layout control', () => {
