@@ -5,7 +5,7 @@ DSH (DeepSeek Harness) plugin bundle: replaces the Bash tool card in the Web GUI
 ## Layout
 
 - `src/*.cjs` — browser tokenizer, formatters, CST/scanner layout. CommonJS despite root `"type": "module"`. Entry `src/client.js` registers via `window.__ModuleLoader__` and is bundled to `client.js`.
-- `typert-workspace/packages/pretty-printing/src/` — Host service (`host.ts`, `contracts.ts`, `fish-format.cjs`, `python-format.cjs`); cordis plugin exposing `preferences` / `capabilities` / `formatFish` / `formatPython` remote methods. Bundled to `index.js`.
+- `typert-workspace/packages/pretty-printing/src/` — Host service (`host.ts`, `contracts.ts`, shared `stdin-format.cjs` core with `fish-format.cjs` / `python-format.cjs` wrappers); cordis plugin exposing `preferences` / `capabilities` / `formatFish` / `formatPython` remote methods. Bundled to `index.js`.
 - `typert-workspace/packages/typert-protocol/` — vendored protocol type source, path-mapped in `typert-workspace/tsconfig.host.json`; runtime resolves the npm `@deepseek-ai/dsh-typert-protocol` dependency instead.
 - `lib/typert.*` — generated host/remote RPC glue; `src/client.js` requires `../lib/typert.remote-client.js`, so contract changes need `build:typert` before `build:client`.
 - `palette.json` — semantic role → CSS color. Every role in `src/palette.cjs` `REQUIRED_ROLES` must have a non-empty color; build and tests fail otherwise.
@@ -18,7 +18,7 @@ DSH (DeepSeek Harness) plugin bundle: replaces the Bash tool card in the Web GUI
 ## Commands
 
 - Install: `npm ci` (lockfile committed).
-- `npm run build` — order matters: `build:typert` (generates `lib/typert.*`) → `build:client` (palette validation + esbuild IIFE with WASM inlined) → `build:host` (tsc, copy `fish-format.cjs` and `python-format.cjs` into `lib/host/`, esbuild ESM).
+- `npm run build` — order matters: `build:typert` (generates `lib/typert.*`) → `build:client` (palette validation + esbuild IIFE with WASM inlined) → `build:host` (tsc, copy `stdin-format.cjs` / `fish-format.cjs` / `python-format.cjs` into `lib/host/`, esbuild ESM).
 - `npm test` — `pretest` rebuilds **only the host**, then runs `node --test test/*.test.cjs test/*.test.mjs`.
 - Single test: `node --test test/pipeline.test.cjs`. For `test/host.test.mjs`, run `npm run build:host` first — it imports the compiled `typert-workspace/packages/pretty-printing/lib/host/host.js`.
 - No lint, formatter, or CI config; typechecking is the tsc step inside `build:host`.

@@ -23,8 +23,8 @@ test('row typography remains on the host secondary-content axis', () => {
 })
 
 test('card title matches the native tool title without guessing an embedded interpreter', () => {
-  assert.ok(source.includes("const en = { title: 'Bash'"))
-  assert.ok(source.includes("const zh = { title: '运行命令'"))
+  assert.ok(source.includes("title: 'Bash',"))
+  assert.ok(source.includes("title: '运行命令',"))
   assert.ok(!source.includes("title: 'Fish'"))
   assert.ok(!source.includes("title: 'PowerShell'"))
 })

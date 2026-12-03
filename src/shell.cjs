@@ -24,10 +24,6 @@ const NESTED_SUBCOMMANDS = {
   'go work': ['edit', 'init', 'sync', 'use', 'vendor'],
 }
 
-for (const [key, values] of Object.entries({ ...SUBCOMMANDS, ...NESTED_SUBCOMMANDS })) {
-  if (key.startsWith('git ') || key.startsWith('docker ') || key.startsWith('kubectl ') || key.startsWith('go ')) continue
-  SUBCOMMANDS[key] = values
-}
 for (const [key, values] of Object.entries(SUBCOMMANDS)) SUBCOMMANDS[key] = new Set(values)
 const NESTED = Object.fromEntries(Object.entries(NESTED_SUBCOMMANDS).map(([key, values]) => [key, new Set(values)]))
 const COMMAND_PREFIXES = new Set(['sudo', 'doas', 'command', 'builtin', 'exec', 'nohup', 'env', 'time', 'xargs'])

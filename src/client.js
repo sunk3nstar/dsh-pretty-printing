@@ -220,36 +220,41 @@ window.__ModuleLoader__.load({
         })))
     }
 
-    function TerminalCard({ model, t }) {
-      const [copyState, setCopyState] = React.useState('idle')
-      const [layoutMode, setLayoutMode] = React.useState('auto')
+    function exitStatusText(model, t) {
+      if (model.signal !== undefined) return t('signal', { signal: model.signal })
+      if (model.exitCode == null) return t('noExitCode')
+      return model.exitCode === 0 ? t('done') : t('exitCode', { code: model.exitCode })
+    }
+
+    function useSegmentLayouts(model, segments, preferences, capabilities) {
       const [cstLayout, setCstLayout] = React.useState(null)
-      const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences)
-      const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
-      const segments = React.useMemo(() => model.command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(model.command) : null, [model.command])
       React.useEffect(() => {
         setCstLayout(null)
         if (segments === null) return undefined
         let active = true
         const controller = new AbortController()
         Promise.all(segments.map(segment => {
-          const setting = currentPreferences[segment.language]
-          const engine = effectiveEngine(segment.language, setting?.engine, currentCapabilities)
-          const printingEnabled = effectiveEnabled(segment.language, setting?.enabled !== false, currentCapabilities)
+          const setting = preferences[segment.language]
+          const engine = effectiveEngine(segment.language, setting?.engine, capabilities)
+          const printingEnabled = effectiveEnabled(segment.language, setting?.enabled !== false, capabilities)
           return resolveSegmentLayout(segment,
             model.running || !printingEnabled ? null : text => formatSegment(segment, formatFish, formatPython, controller.signal, engine),
             undefined,
             printingEnabled)
         })).then(entries => { if (active) setCstLayout({ command: model.command, entries }) })
         return () => { active = false; controller.abort() }
-      }, [segments, model.command, model.running, currentPreferences, currentCapabilities])
+      }, [segments, model.command, model.running, preferences, capabilities])
       const activeCst = cstLayout?.command === model.command ? cstLayout : null
       const layoutGroups = React.useMemo(() => segments?.map((segment, index) =>
         segmentLayout(activeCst?.entries[index].segment ?? segment, activeCst?.entries[index].breaks, activeCst !== null)
       ) ?? null, [segments, activeCst])
       const formattedSegments = activeCst?.entries.map(entry => entry.segment) ?? segments
       const hasLayout = layoutGroups?.some((lines, index) => lines.length > 1 || activeCst?.entries[index].formatterApplied === true) ?? false
-      const formatted = hasLayout && (layoutMode === 'formatted' || layoutMode === 'auto' && model.command.length >= AUTO_FORMAT_MIN_CHARS)
+      return { layoutGroups, formattedSegments, hasLayout }
+    }
+
+    function useCopyCommand(model, t) {
+      const [copyState, setCopyState] = React.useState('idle')
       const timer = React.useRef(null)
       React.useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current) }, [])
       const showCopyState = state => {
@@ -270,11 +275,18 @@ window.__ModuleLoader__.load({
         }
       }
       const copyLabel = copyState === 'copied' ? t('copied') : copyState === 'failed' ? t('copyFailed') : t('copy')
-      const status = model.running ? t('running')
-        : model.background ? t('background')
-          : model.signal !== undefined ? t('signal', { signal: model.signal })
-            : model.exitCode == null ? t('noExitCode')
-              : model.exitCode === 0 ? t('done') : t('exitCode', { code: model.exitCode })
+      return { copy, copyLabel, copyFailed: copyState === 'failed' }
+    }
+
+    function TerminalCard({ model, t }) {
+      const [layoutMode, setLayoutMode] = React.useState('auto')
+      const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences)
+      const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
+      const segments = React.useMemo(() => model.command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(model.command) : null, [model.command])
+      const { layoutGroups, formattedSegments, hasLayout } = useSegmentLayouts(model, segments, currentPreferences, currentCapabilities)
+      const formatted = hasLayout && (layoutMode === 'formatted' || layoutMode === 'auto' && model.command.length >= AUTO_FORMAT_MIN_CHARS)
+      const { copy, copyLabel, copyFailed } = useCopyCommand(model, t)
+      const status = model.running ? t('running') : model.background ? t('background') : exitStatusText(model, t)
       return h('section', { className: 'dsh-sh-terminal', 'aria-label': t('command') },
         h('div', { className: 'dsh-sh-terminal-bar' },
           h('span', { className: 'dsh-sh-cwd' }, model.cwd || t('command')),
@@ -283,7 +295,7 @@ window.__ModuleLoader__.load({
               type: 'button', className: 'dsh-sh-layout', onClick: () => setLayoutMode(formatted ? 'original' : 'formatted'),
               'aria-pressed': formatted, 'aria-label': formatted ? t('originalLayout') : t('formatCommand'),
             }, formatted ? t('originalLayout') : t('formatCommand')),
-            h('button', { type: 'button', className: 'dsh-sh-copy', 'data-failed': copyState === 'failed' || undefined, onClick: copy, 'aria-label': copyLabel },
+            h('button', { type: 'button', className: 'dsh-sh-copy', 'data-failed': copyFailed || undefined, onClick: copy, 'aria-label': copyLabel },
               h(Icon, { path: ICONS.copy, size: 14 }), copyLabel))),
         h('div', { className: 'dsh-sh-command-line' },
           h('span', { className: 'dsh-sh-prompt', 'aria-hidden': true }, '$'),
@@ -305,17 +317,11 @@ window.__ModuleLoader__.load({
     }
     const LANGUAGE_LABELS = { bash: 'Bash', fish: 'Fish', powershell: 'PowerShell', javascript: 'JavaScript', python: 'Python' }
 
-    function PrettyPrintingSettings({ view, configForm, refreshCapabilities, t }) {
+    function useSettingsDraft(state, caps) {
       const [draft, setDraft] = React.useState(null)
-      const [saveState, setSaveState] = React.useState('idle')
-      const subscribe = React.useCallback(listener => configForm.subscribe(listener), [configForm])
-      const getSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm])
-      const state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-      const caps = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
       React.useEffect(() => {
         if (state?.status === 'ready') setDraft(normalizePreferences(state.value))
       }, [state?.status, state?.value])
-      React.useEffect(() => { void refreshCapabilities() }, [refreshCapabilities])
       React.useEffect(() => {
         if (caps === null) return
         setDraft(current => {
@@ -332,6 +338,30 @@ window.__ModuleLoader__.load({
           return next
         })
       }, [caps])
+      return [draft, setDraft]
+    }
+
+    function sectionHelpKey(language, caps) {
+      if (caps === null) return 'settingsHelp'
+      if (language === 'fish' && !caps.fishIndent) return 'settingsHelpFishMissing'
+      if (language === 'python' && !caps.ruff && !caps.black) return 'settingsHelpPythonMissing'
+      return 'settingsHelp'
+    }
+
+    function saveStateText(saveState, writable, t) {
+      if (saveState === 'saved') return t('settingsSaved')
+      if (saveState === 'failed') return t('settingsFailed')
+      return writable ? '' : t('settingsReadOnly')
+    }
+
+    function PrettyPrintingSettings({ view, configForm, refreshCapabilities, t }) {
+      const [saveState, setSaveState] = React.useState('idle')
+      const subscribe = React.useCallback(listener => configForm.subscribe(listener), [configForm])
+      const getSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm])
+      const state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+      const caps = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
+      const [draft, setDraft] = useSettingsDraft(state, caps)
+      React.useEffect(() => { void refreshCapabilities() }, [refreshCapabilities])
       if (view === 'summary') return t('settingsSummary')
       if (state?.status !== 'ready' || draft === null) {
         return h('p', { className: 'dsh-sh-settings-message', role: 'status' },
@@ -350,9 +380,6 @@ window.__ModuleLoader__.load({
         }
         return engineAvailable(language, engine, caps) ? engine : engine + t('engineUnavailable')
       }
-      const helpKey = language => language === 'fish' && caps !== null && !caps.fishIndent ? 'settingsHelpFishMissing'
-        : language === 'python' && caps !== null && !caps.ruff && !caps.black ? 'settingsHelpPythonMissing'
-        : 'settingsHelp'
       const save = async event => {
         event.preventDefault()
         setSaveState('saving')
@@ -384,11 +411,20 @@ window.__ModuleLoader__.load({
               value: effectiveEngine(language, draft[language].engine, caps),
               onChange: event => update(language, 'engine', event.currentTarget.value),
             }, LANGUAGE_ENGINES[language].map(engine => h('option', { value: engine, key: engine, disabled: !engineAvailable(language, engine, caps) }, engineLabel(language, engine))))),
-          h('p', { className: 'dsh-sh-settings-help' }, t(helpKey(language))))),
+          h('p', { className: 'dsh-sh-settings-help' }, t(sectionHelpKey(language, caps))))),
         h('div', { className: 'dsh-sh-settings-footer' },
           h('button', { type: 'submit', disabled }, saving ? t('settingsSaving') : t('settingsSave')),
           h('span', { role: 'status', 'data-error': saveState === 'failed' || undefined },
-            saveState === 'saved' ? t('settingsSaved') : saveState === 'failed' ? t('settingsFailed') : !state.writable ? t('settingsReadOnly') : '')))
+            saveStateText(saveState, state.writable, t))))
+    }
+
+    const ROW_STATUS_KEYS = { preparing: 'preparing', running: 'running', error: 'failed', stopped: 'stopped' }
+
+    function rowSummary({ state, model, terminal, exitLabel }, t) {
+      if (exitLabel !== null) return terminal?.description ?? model.summary
+      if (state === 'error') return model.errorSummary ?? terminal?.description ?? model.summary
+      if (state === 'stopped') return t('stopped')
+      return terminal?.description ?? model.summary
     }
 
     function BashRow(props) {
@@ -406,14 +442,9 @@ window.__ModuleLoader__.load({
       const expandable = terminal !== null || genericBody
       const open = expanded && expandable
       const body = open && genericBody ? formatBody(model.bodyRaw) : null
-      const exitLabel = terminal !== null && !terminal.running && !terminal.background && failed
-        ? terminal.signal !== undefined ? t('signal', { signal: terminal.signal })
-          : terminal.exitCode == null ? t('noExitCode') : t('exitCode', { code: terminal.exitCode })
-        : null
-      const summary = exitLabel !== null ? terminal?.description ?? model.summary
-        : state === 'error' ? model.errorSummary ?? terminal?.description ?? model.summary
-          : state === 'stopped' ? t('stopped') : terminal?.description ?? model.summary
-      const status = state === 'preparing' ? t('preparing') : state === 'running' ? t('running') : state === 'error' ? t('failed') : state === 'stopped' ? t('stopped') : null
+      const exitLabel = terminal !== null && !terminal.running && !terminal.background && failed ? exitStatusText(terminal, t) : null
+      const summary = rowSummary({ state, model, terminal, exitLabel }, t)
+      const status = ROW_STATUS_KEYS[state] === undefined ? null : t(ROW_STATUS_KEYS[state])
       const keyboard = event => {
         if (!expandable || (event.key !== 'Enter' && event.key !== ' ')) return
         event.preventDefault()
@@ -514,8 +545,80 @@ window.__ModuleLoader__.load({
 @media(prefers-reduced-motion:reduce){.dsh-sh-row[data-state=preparing] .dsh-sh-title,.dsh-sh-row[data-state=running] .dsh-sh-title{animation:none}}
 `
 
-    const en = { title: 'Bash', formatCommand: 'Format command', originalLayout: 'Original layout', running: 'Running', failed: 'Failed', stopped: 'Stopped', preparing: 'Preparing', input: 'Input', output: 'Output', inspect: 'Inspect', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed — select the text manually', noOutput: 'No output', command: 'Shell command', exitCode: 'Exit {code}', signal: 'Signal {signal}', noExitCode: 'No exit code', done: 'Done', background: 'Started in background', settingsSummary: 'Choose formatting behavior for each language', settingsDescription: 'Formatting changes only the display. Copy always preserves the original command.', settingsEnabled: 'Enable pretty printing', settingsEngine: 'Formatter', settingsHelp: 'When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.', engineUnavailable: ' (not installed)', settingsHelpFishMissing: 'fish_indent is not installed on this Host; Fish falls back to Tree-sitter structured layout.', settingsHelpPythonMissing: 'Formatting needs ruff or black on the Host; neither is installed, so pretty printing is off by default and Python keeps highlighting only.', settingsLoading: 'Loading settings…', settingsUnavailable: 'Settings are unavailable. Reload the plugin and try again.', settingsSave: 'Save', settingsSaving: 'Saving…', settingsSaved: 'Saved', settingsFailed: 'Save failed. Your changes remain here for you to retry.', settingsReadOnly: 'This profile is read-only.' }
-    const zh = { title: '运行命令', formatCommand: '格式化命令', originalLayout: '原始布局', running: '运行中', failed: '失败', stopped: '已停止', preparing: '准备中', input: '输入', output: '输出', inspect: '检查', copy: '复制', copied: '已复制', copyFailed: '复制失败，请手动选择文本', noOutput: '无输出', command: 'Shell 指令', exitCode: '退出码 {code}', signal: '信号 {signal}', noExitCode: '无退出码', done: '完成', background: '已在后台启动', settingsSummary: '分别设置每种语言的美化打印方式', settingsDescription: '格式化仅改变显示，复制始终保留原始命令。', settingsEnabled: '启用美化打印', settingsEngine: '格式化工具', settingsHelp: '关闭后保留语义高亮并使用原始布局。Tree-sitter 仅做结构化布局，不调用专用格式化工具。', engineUnavailable: '（未安装）', settingsHelpFishMissing: '本机未安装 fish_indent，Fish 回退到 Tree-sitter 结构化布局。', settingsHelpPythonMissing: '格式化需要本机安装 ruff 或 black；当前均未安装，默认禁用美化打印，Python 仅保留高亮。', settingsLoading: '正在加载设置…', settingsUnavailable: '设置不可用，请重新加载插件后重试。', settingsSave: '保存', settingsSaving: '正在保存…', settingsSaved: '已保存', settingsFailed: '保存失败，修改仍保留，可重试。', settingsReadOnly: '此配置为只读。' }
+    const en = {
+      title: 'Bash',
+      formatCommand: 'Format command',
+      originalLayout: 'Original layout',
+      running: 'Running',
+      failed: 'Failed',
+      stopped: 'Stopped',
+      preparing: 'Preparing',
+      input: 'Input',
+      output: 'Output',
+      inspect: 'Inspect',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyFailed: 'Copy failed — select the text manually',
+      noOutput: 'No output',
+      command: 'Shell command',
+      exitCode: 'Exit {code}',
+      signal: 'Signal {signal}',
+      noExitCode: 'No exit code',
+      done: 'Done',
+      background: 'Started in background',
+      settingsSummary: 'Choose formatting behavior for each language',
+      settingsDescription: 'Formatting changes only the display. Copy always preserves the original command.',
+      settingsEnabled: 'Enable pretty printing',
+      settingsEngine: 'Formatter',
+      settingsHelp: 'When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.',
+      engineUnavailable: ' (not installed)',
+      settingsHelpFishMissing: 'fish_indent is not installed on this Host; Fish falls back to Tree-sitter structured layout.',
+      settingsHelpPythonMissing: 'Formatting needs ruff or black on the Host; neither is installed, so pretty printing is off by default and Python keeps highlighting only.',
+      settingsLoading: 'Loading settings…',
+      settingsUnavailable: 'Settings are unavailable. Reload the plugin and try again.',
+      settingsSave: 'Save',
+      settingsSaving: 'Saving…',
+      settingsSaved: 'Saved',
+      settingsFailed: 'Save failed. Your changes remain here for you to retry.',
+      settingsReadOnly: 'This profile is read-only.',
+    }
+    const zh = {
+      title: '运行命令',
+      formatCommand: '格式化命令',
+      originalLayout: '原始布局',
+      running: '运行中',
+      failed: '失败',
+      stopped: '已停止',
+      preparing: '准备中',
+      input: '输入',
+      output: '输出',
+      inspect: '检查',
+      copy: '复制',
+      copied: '已复制',
+      copyFailed: '复制失败，请手动选择文本',
+      noOutput: '无输出',
+      command: 'Shell 指令',
+      exitCode: '退出码 {code}',
+      signal: '信号 {signal}',
+      noExitCode: '无退出码',
+      done: '完成',
+      background: '已在后台启动',
+      settingsSummary: '分别设置每种语言的美化打印方式',
+      settingsDescription: '格式化仅改变显示，复制始终保留原始命令。',
+      settingsEnabled: '启用美化打印',
+      settingsEngine: '格式化工具',
+      settingsHelp: '关闭后保留语义高亮并使用原始布局。Tree-sitter 仅做结构化布局，不调用专用格式化工具。',
+      engineUnavailable: '（未安装）',
+      settingsHelpFishMissing: '本机未安装 fish_indent，Fish 回退到 Tree-sitter 结构化布局。',
+      settingsHelpPythonMissing: '格式化需要本机安装 ruff 或 black；当前均未安装，默认禁用美化打印，Python 仅保留高亮。',
+      settingsLoading: '正在加载设置…',
+      settingsUnavailable: '设置不可用，请重新加载插件后重试。',
+      settingsSave: '保存',
+      settingsSaving: '正在保存…',
+      settingsSaved: '已保存',
+      settingsFailed: '保存失败，修改仍保留，可重试。',
+      settingsReadOnly: '此配置为只读。',
+    }
 
     return {
       inject: ['slots', 'locale', 'remote', 'configForms'],

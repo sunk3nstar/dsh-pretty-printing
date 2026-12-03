@@ -2694,10 +2694,6 @@
         "go mod": ["download", "edit", "graph", "init", "tidy", "vendor", "verify", "why"],
         "go work": ["edit", "init", "sync", "use", "vendor"]
       };
-      for (const [key, values] of Object.entries({ ...SUBCOMMANDS, ...NESTED_SUBCOMMANDS })) {
-        if (key.startsWith("git ") || key.startsWith("docker ") || key.startsWith("kubectl ") || key.startsWith("go ")) continue;
-        SUBCOMMANDS[key] = values;
-      }
       for (const [key, values] of Object.entries(SUBCOMMANDS)) SUBCOMMANDS[key] = new Set(values);
       var NESTED = Object.fromEntries(Object.entries(NESTED_SUBCOMMANDS).map(([key, values]) => [key, new Set(values)]));
       var COMMAND_PREFIXES = /* @__PURE__ */ new Set(["sudo", "doas", "command", "builtin", "exec", "nohup", "env", "time", "xargs"]);
@@ -50305,22 +50301,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           }))
         );
       }
-      function TerminalCard({ model, t }) {
-        const [copyState, setCopyState] = React.useState("idle");
-        const [layoutMode, setLayoutMode] = React.useState("auto");
+      function exitStatusText(model, t) {
+        if (model.signal !== void 0) return t("signal", { signal: model.signal });
+        if (model.exitCode == null) return t("noExitCode");
+        return model.exitCode === 0 ? t("done") : t("exitCode", { code: model.exitCode });
+      }
+      function useSegmentLayouts(model, segments, preferences2, capabilities2) {
         const [cstLayout, setCstLayout] = React.useState(null);
-        const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences);
-        const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
-        const segments = React.useMemo(() => model.command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(model.command) : null, [model.command]);
         React.useEffect(() => {
           setCstLayout(null);
           if (segments === null) return void 0;
           let active = true;
           const controller = new AbortController();
           Promise.all(segments.map((segment) => {
-            const setting = currentPreferences[segment.language];
-            const engine = effectiveEngine(segment.language, setting?.engine, currentCapabilities);
-            const printingEnabled = effectiveEnabled(segment.language, setting?.enabled !== false, currentCapabilities);
+            const setting = preferences2[segment.language];
+            const engine = effectiveEngine(segment.language, setting?.engine, capabilities2);
+            const printingEnabled = effectiveEnabled(segment.language, setting?.enabled !== false, capabilities2);
             return resolveSegmentLayout(
               segment,
               model.running || !printingEnabled ? null : (text) => formatSegment(segment, formatFish, formatPython, controller.signal, engine),
@@ -50334,14 +50330,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             active = false;
             controller.abort();
           };
-        }, [segments, model.command, model.running, currentPreferences, currentCapabilities]);
+        }, [segments, model.command, model.running, preferences2, capabilities2]);
         const activeCst = cstLayout?.command === model.command ? cstLayout : null;
         const layoutGroups = React.useMemo(() => segments?.map(
           (segment, index) => segmentLayout(activeCst?.entries[index].segment ?? segment, activeCst?.entries[index].breaks, activeCst !== null)
         ) ?? null, [segments, activeCst]);
         const formattedSegments = activeCst?.entries.map((entry) => entry.segment) ?? segments;
         const hasLayout = layoutGroups?.some((lines, index) => lines.length > 1 || activeCst?.entries[index].formatterApplied === true) ?? false;
-        const formatted = hasLayout && (layoutMode === "formatted" || layoutMode === "auto" && model.command.length >= AUTO_FORMAT_MIN_CHARS);
+        return { layoutGroups, formattedSegments, hasLayout };
+      }
+      function useCopyCommand(model, t) {
+        const [copyState, setCopyState] = React.useState("idle");
         const timer = React.useRef(null);
         React.useEffect(() => () => {
           if (timer.current !== null) clearTimeout(timer.current);
@@ -50364,7 +50363,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           }
         };
         const copyLabel = copyState === "copied" ? t("copied") : copyState === "failed" ? t("copyFailed") : t("copy");
-        const status = model.running ? t("running") : model.background ? t("background") : model.signal !== void 0 ? t("signal", { signal: model.signal }) : model.exitCode == null ? t("noExitCode") : model.exitCode === 0 ? t("done") : t("exitCode", { code: model.exitCode });
+        return { copy, copyLabel, copyFailed: copyState === "failed" };
+      }
+      function TerminalCard({ model, t }) {
+        const [layoutMode, setLayoutMode] = React.useState("auto");
+        const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences);
+        const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
+        const segments = React.useMemo(() => model.command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(model.command) : null, [model.command]);
+        const { layoutGroups, formattedSegments, hasLayout } = useSegmentLayouts(model, segments, currentPreferences, currentCapabilities);
+        const formatted = hasLayout && (layoutMode === "formatted" || layoutMode === "auto" && model.command.length >= AUTO_FORMAT_MIN_CHARS);
+        const { copy, copyLabel, copyFailed } = useCopyCommand(model, t);
+        const status = model.running ? t("running") : model.background ? t("background") : exitStatusText(model, t);
         return h(
           "section",
           { className: "dsh-sh-terminal", "aria-label": t("command") },
@@ -50384,7 +50393,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
               }, formatted ? t("originalLayout") : t("formatCommand")),
               h(
                 "button",
-                { type: "button", className: "dsh-sh-copy", "data-failed": copyState === "failed" || void 0, onClick: copy, "aria-label": copyLabel },
+                { type: "button", className: "dsh-sh-copy", "data-failed": copyFailed || void 0, onClick: copy, "aria-label": copyLabel },
                 h(Icon, { path: ICONS.copy, size: 14 }),
                 copyLabel
               )
@@ -50413,19 +50422,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         python: ["ruff"]
       };
       const LANGUAGE_LABELS = { bash: "Bash", fish: "Fish", powershell: "PowerShell", javascript: "JavaScript", python: "Python" };
-      function PrettyPrintingSettings({ view, configForm, refreshCapabilities, t }) {
+      function useSettingsDraft(state, caps) {
         const [draft, setDraft] = React.useState(null);
-        const [saveState, setSaveState] = React.useState("idle");
-        const subscribe = React.useCallback((listener) => configForm.subscribe(listener), [configForm]);
-        const getSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm]);
-        const state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-        const caps = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
         React.useEffect(() => {
           if (state?.status === "ready") setDraft(normalizePreferences(state.value));
         }, [state?.status, state?.value]);
-        React.useEffect(() => {
-          void refreshCapabilities();
-        }, [refreshCapabilities]);
         React.useEffect(() => {
           if (caps === null) return;
           setDraft((current) => {
@@ -50442,6 +50443,29 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             return next;
           });
         }, [caps]);
+        return [draft, setDraft];
+      }
+      function sectionHelpKey(language, caps) {
+        if (caps === null) return "settingsHelp";
+        if (language === "fish" && !caps.fishIndent) return "settingsHelpFishMissing";
+        if (language === "python" && !caps.ruff && !caps.black) return "settingsHelpPythonMissing";
+        return "settingsHelp";
+      }
+      function saveStateText(saveState, writable, t) {
+        if (saveState === "saved") return t("settingsSaved");
+        if (saveState === "failed") return t("settingsFailed");
+        return writable ? "" : t("settingsReadOnly");
+      }
+      function PrettyPrintingSettings({ view, configForm, refreshCapabilities, t }) {
+        const [saveState, setSaveState] = React.useState("idle");
+        const subscribe = React.useCallback((listener) => configForm.subscribe(listener), [configForm]);
+        const getSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm]);
+        const state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+        const caps = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
+        const [draft, setDraft] = useSettingsDraft(state, caps);
+        React.useEffect(() => {
+          void refreshCapabilities();
+        }, [refreshCapabilities]);
         if (view === "summary") return t("settingsSummary");
         if (state?.status !== "ready" || draft === null) {
           return h(
@@ -50463,7 +50487,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           }
           return engineAvailable(language, engine, caps) ? engine : engine + t("engineUnavailable");
         };
-        const helpKey = (language) => language === "fish" && caps !== null && !caps.fishIndent ? "settingsHelpFishMissing" : language === "python" && caps !== null && !caps.ruff && !caps.black ? "settingsHelpPythonMissing" : "settingsHelp";
         const save = async (event) => {
           event.preventDefault();
           setSaveState("saving");
@@ -50507,7 +50530,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
                 onChange: (event) => update(language, "engine", event.currentTarget.value)
               }, LANGUAGE_ENGINES[language].map((engine) => h("option", { value: engine, key: engine, disabled: !engineAvailable(language, engine, caps) }, engineLabel(language, engine))))
             ),
-            h("p", { className: "dsh-sh-settings-help" }, t(helpKey(language)))
+            h("p", { className: "dsh-sh-settings-help" }, t(sectionHelpKey(language, caps)))
           )),
           h(
             "div",
@@ -50516,10 +50539,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             h(
               "span",
               { role: "status", "data-error": saveState === "failed" || void 0 },
-              saveState === "saved" ? t("settingsSaved") : saveState === "failed" ? t("settingsFailed") : !state.writable ? t("settingsReadOnly") : ""
+              saveStateText(saveState, state.writable, t)
             )
           )
         );
+      }
+      const ROW_STATUS_KEYS = { preparing: "preparing", running: "running", error: "failed", stopped: "stopped" };
+      function rowSummary({ state, model, terminal, exitLabel }, t) {
+        if (exitLabel !== null) return terminal?.description ?? model.summary;
+        if (state === "error") return model.errorSummary ?? terminal?.description ?? model.summary;
+        if (state === "stopped") return t("stopped");
+        return terminal?.description ?? model.summary;
       }
       function BashRow(props) {
         const { block, sessionId, useSessions, useDisclosure, inspect, t } = props;
@@ -50535,9 +50565,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         const expandable = terminal !== null || genericBody;
         const open2 = expanded && expandable;
         const body2 = open2 && genericBody ? formatBody(model.bodyRaw) : null;
-        const exitLabel = terminal !== null && !terminal.running && !terminal.background && failed ? terminal.signal !== void 0 ? t("signal", { signal: terminal.signal }) : terminal.exitCode == null ? t("noExitCode") : t("exitCode", { code: terminal.exitCode }) : null;
-        const summary = exitLabel !== null ? terminal?.description ?? model.summary : state === "error" ? model.errorSummary ?? terminal?.description ?? model.summary : state === "stopped" ? t("stopped") : terminal?.description ?? model.summary;
-        const status = state === "preparing" ? t("preparing") : state === "running" ? t("running") : state === "error" ? t("failed") : state === "stopped" ? t("stopped") : null;
+        const exitLabel = terminal !== null && !terminal.running && !terminal.background && failed ? exitStatusText(terminal, t) : null;
+        const summary = rowSummary({ state, model, terminal, exitLabel }, t);
+        const status = ROW_STATUS_KEYS[state] === void 0 ? null : t(ROW_STATUS_KEYS[state]);
         const keyboard = (event) => {
           if (!expandable || event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault();
@@ -50652,8 +50682,80 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 @keyframes dsh-sh-pulse{50%{opacity:.55}}
 @media(prefers-reduced-motion:reduce){.dsh-sh-row[data-state=preparing] .dsh-sh-title,.dsh-sh-row[data-state=running] .dsh-sh-title{animation:none}}
 `;
-      const en3 = { title: "Bash", formatCommand: "Format command", originalLayout: "Original layout", running: "Running", failed: "Failed", stopped: "Stopped", preparing: "Preparing", input: "Input", output: "Output", inspect: "Inspect", copy: "Copy", copied: "Copied", copyFailed: "Copy failed \u2014 select the text manually", noOutput: "No output", command: "Shell command", exitCode: "Exit {code}", signal: "Signal {signal}", noExitCode: "No exit code", done: "Done", background: "Started in background", settingsSummary: "Choose formatting behavior for each language", settingsDescription: "Formatting changes only the display. Copy always preserves the original command.", settingsEnabled: "Enable pretty printing", settingsEngine: "Formatter", settingsHelp: "When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.", engineUnavailable: " (not installed)", settingsHelpFishMissing: "fish_indent is not installed on this Host; Fish falls back to Tree-sitter structured layout.", settingsHelpPythonMissing: "Formatting needs ruff or black on the Host; neither is installed, so pretty printing is off by default and Python keeps highlighting only.", settingsLoading: "Loading settings\u2026", settingsUnavailable: "Settings are unavailable. Reload the plugin and try again.", settingsSave: "Save", settingsSaving: "Saving\u2026", settingsSaved: "Saved", settingsFailed: "Save failed. Your changes remain here for you to retry.", settingsReadOnly: "This profile is read-only." };
-      const zh = { title: "\u8FD0\u884C\u547D\u4EE4", formatCommand: "\u683C\u5F0F\u5316\u547D\u4EE4", originalLayout: "\u539F\u59CB\u5E03\u5C40", running: "\u8FD0\u884C\u4E2D", failed: "\u5931\u8D25", stopped: "\u5DF2\u505C\u6B62", preparing: "\u51C6\u5907\u4E2D", input: "\u8F93\u5165", output: "\u8F93\u51FA", inspect: "\u68C0\u67E5", copy: "\u590D\u5236", copied: "\u5DF2\u590D\u5236", copyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u672C", noOutput: "\u65E0\u8F93\u51FA", command: "Shell \u6307\u4EE4", exitCode: "\u9000\u51FA\u7801 {code}", signal: "\u4FE1\u53F7 {signal}", noExitCode: "\u65E0\u9000\u51FA\u7801", done: "\u5B8C\u6210", background: "\u5DF2\u5728\u540E\u53F0\u542F\u52A8", settingsSummary: "\u5206\u522B\u8BBE\u7F6E\u6BCF\u79CD\u8BED\u8A00\u7684\u7F8E\u5316\u6253\u5370\u65B9\u5F0F", settingsDescription: "\u683C\u5F0F\u5316\u4EC5\u6539\u53D8\u663E\u793A\uFF0C\u590D\u5236\u59CB\u7EC8\u4FDD\u7559\u539F\u59CB\u547D\u4EE4\u3002", settingsEnabled: "\u542F\u7528\u7F8E\u5316\u6253\u5370", settingsEngine: "\u683C\u5F0F\u5316\u5DE5\u5177", settingsHelp: "\u5173\u95ED\u540E\u4FDD\u7559\u8BED\u4E49\u9AD8\u4EAE\u5E76\u4F7F\u7528\u539F\u59CB\u5E03\u5C40\u3002Tree-sitter \u4EC5\u505A\u7ED3\u6784\u5316\u5E03\u5C40\uFF0C\u4E0D\u8C03\u7528\u4E13\u7528\u683C\u5F0F\u5316\u5DE5\u5177\u3002", engineUnavailable: "\uFF08\u672A\u5B89\u88C5\uFF09", settingsHelpFishMissing: "\u672C\u673A\u672A\u5B89\u88C5 fish_indent\uFF0CFish \u56DE\u9000\u5230 Tree-sitter \u7ED3\u6784\u5316\u5E03\u5C40\u3002", settingsHelpPythonMissing: "\u683C\u5F0F\u5316\u9700\u8981\u672C\u673A\u5B89\u88C5 ruff \u6216 black\uFF1B\u5F53\u524D\u5747\u672A\u5B89\u88C5\uFF0C\u9ED8\u8BA4\u7981\u7528\u7F8E\u5316\u6253\u5370\uFF0CPython \u4EC5\u4FDD\u7559\u9AD8\u4EAE\u3002", settingsLoading: "\u6B63\u5728\u52A0\u8F7D\u8BBE\u7F6E\u2026", settingsUnavailable: "\u8BBE\u7F6E\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u52A0\u8F7D\u63D2\u4EF6\u540E\u91CD\u8BD5\u3002", settingsSave: "\u4FDD\u5B58", settingsSaving: "\u6B63\u5728\u4FDD\u5B58\u2026", settingsSaved: "\u5DF2\u4FDD\u5B58", settingsFailed: "\u4FDD\u5B58\u5931\u8D25\uFF0C\u4FEE\u6539\u4ECD\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5\u3002", settingsReadOnly: "\u6B64\u914D\u7F6E\u4E3A\u53EA\u8BFB\u3002" };
+      const en3 = {
+        title: "Bash",
+        formatCommand: "Format command",
+        originalLayout: "Original layout",
+        running: "Running",
+        failed: "Failed",
+        stopped: "Stopped",
+        preparing: "Preparing",
+        input: "Input",
+        output: "Output",
+        inspect: "Inspect",
+        copy: "Copy",
+        copied: "Copied",
+        copyFailed: "Copy failed \u2014 select the text manually",
+        noOutput: "No output",
+        command: "Shell command",
+        exitCode: "Exit {code}",
+        signal: "Signal {signal}",
+        noExitCode: "No exit code",
+        done: "Done",
+        background: "Started in background",
+        settingsSummary: "Choose formatting behavior for each language",
+        settingsDescription: "Formatting changes only the display. Copy always preserves the original command.",
+        settingsEnabled: "Enable pretty printing",
+        settingsEngine: "Formatter",
+        settingsHelp: "When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.",
+        engineUnavailable: " (not installed)",
+        settingsHelpFishMissing: "fish_indent is not installed on this Host; Fish falls back to Tree-sitter structured layout.",
+        settingsHelpPythonMissing: "Formatting needs ruff or black on the Host; neither is installed, so pretty printing is off by default and Python keeps highlighting only.",
+        settingsLoading: "Loading settings\u2026",
+        settingsUnavailable: "Settings are unavailable. Reload the plugin and try again.",
+        settingsSave: "Save",
+        settingsSaving: "Saving\u2026",
+        settingsSaved: "Saved",
+        settingsFailed: "Save failed. Your changes remain here for you to retry.",
+        settingsReadOnly: "This profile is read-only."
+      };
+      const zh = {
+        title: "\u8FD0\u884C\u547D\u4EE4",
+        formatCommand: "\u683C\u5F0F\u5316\u547D\u4EE4",
+        originalLayout: "\u539F\u59CB\u5E03\u5C40",
+        running: "\u8FD0\u884C\u4E2D",
+        failed: "\u5931\u8D25",
+        stopped: "\u5DF2\u505C\u6B62",
+        preparing: "\u51C6\u5907\u4E2D",
+        input: "\u8F93\u5165",
+        output: "\u8F93\u51FA",
+        inspect: "\u68C0\u67E5",
+        copy: "\u590D\u5236",
+        copied: "\u5DF2\u590D\u5236",
+        copyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u672C",
+        noOutput: "\u65E0\u8F93\u51FA",
+        command: "Shell \u6307\u4EE4",
+        exitCode: "\u9000\u51FA\u7801 {code}",
+        signal: "\u4FE1\u53F7 {signal}",
+        noExitCode: "\u65E0\u9000\u51FA\u7801",
+        done: "\u5B8C\u6210",
+        background: "\u5DF2\u5728\u540E\u53F0\u542F\u52A8",
+        settingsSummary: "\u5206\u522B\u8BBE\u7F6E\u6BCF\u79CD\u8BED\u8A00\u7684\u7F8E\u5316\u6253\u5370\u65B9\u5F0F",
+        settingsDescription: "\u683C\u5F0F\u5316\u4EC5\u6539\u53D8\u663E\u793A\uFF0C\u590D\u5236\u59CB\u7EC8\u4FDD\u7559\u539F\u59CB\u547D\u4EE4\u3002",
+        settingsEnabled: "\u542F\u7528\u7F8E\u5316\u6253\u5370",
+        settingsEngine: "\u683C\u5F0F\u5316\u5DE5\u5177",
+        settingsHelp: "\u5173\u95ED\u540E\u4FDD\u7559\u8BED\u4E49\u9AD8\u4EAE\u5E76\u4F7F\u7528\u539F\u59CB\u5E03\u5C40\u3002Tree-sitter \u4EC5\u505A\u7ED3\u6784\u5316\u5E03\u5C40\uFF0C\u4E0D\u8C03\u7528\u4E13\u7528\u683C\u5F0F\u5316\u5DE5\u5177\u3002",
+        engineUnavailable: "\uFF08\u672A\u5B89\u88C5\uFF09",
+        settingsHelpFishMissing: "\u672C\u673A\u672A\u5B89\u88C5 fish_indent\uFF0CFish \u56DE\u9000\u5230 Tree-sitter \u7ED3\u6784\u5316\u5E03\u5C40\u3002",
+        settingsHelpPythonMissing: "\u683C\u5F0F\u5316\u9700\u8981\u672C\u673A\u5B89\u88C5 ruff \u6216 black\uFF1B\u5F53\u524D\u5747\u672A\u5B89\u88C5\uFF0C\u9ED8\u8BA4\u7981\u7528\u7F8E\u5316\u6253\u5370\uFF0CPython \u4EC5\u4FDD\u7559\u9AD8\u4EAE\u3002",
+        settingsLoading: "\u6B63\u5728\u52A0\u8F7D\u8BBE\u7F6E\u2026",
+        settingsUnavailable: "\u8BBE\u7F6E\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u52A0\u8F7D\u63D2\u4EF6\u540E\u91CD\u8BD5\u3002",
+        settingsSave: "\u4FDD\u5B58",
+        settingsSaving: "\u6B63\u5728\u4FDD\u5B58\u2026",
+        settingsSaved: "\u5DF2\u4FDD\u5B58",
+        settingsFailed: "\u4FDD\u5B58\u5931\u8D25\uFF0C\u4FEE\u6539\u4ECD\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5\u3002",
+        settingsReadOnly: "\u6B64\u914D\u7F6E\u4E3A\u53EA\u8BFB\u3002"
+      };
       return {
         inject: ["slots", "locale", "remote", "configForms"],
         async apply(ctx) {
