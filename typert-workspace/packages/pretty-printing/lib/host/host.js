@@ -35,7 +35,9 @@ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, 
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import Schema from '@deepseek-ai/schemastery';
 import fishFormatterModule from './fish-format.cjs';
+import pythonFormatterModule from './python-format.cjs';
 const { createFishFormatter } = fishFormatterModule;
+const { createPythonFormatter } = pythonFormatterModule;
 function sectionValue(section) {
     return typeof section === 'object' && section !== null && 'get' in section && typeof section.get === 'function'
         ? section.get()
@@ -46,6 +48,8 @@ function preferenceSnapshot(config) {
         bash: sectionValue(config.bash),
         fish: sectionValue(config.fish),
         powershell: sectionValue(config.powershell),
+        javascript: sectionValue(config.javascript),
+        python: sectionValue(config.python),
     };
 }
 let PrettyPrintingService = (() => {
@@ -53,13 +57,16 @@ let PrettyPrintingService = (() => {
     let _instanceExtraInitializers = [];
     let _preferences_decorators;
     let _formatFish_decorators;
+    let _formatPython_decorators;
     return class PrettyPrintingService extends _classSuper {
         static {
             const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
             _preferences_decorators = [Remote('preferences')];
             _formatFish_decorators = [Remote('formatFish')];
+            _formatPython_decorators = [Remote('formatPython')];
             __esDecorate(this, null, _preferences_decorators, { kind: "method", name: "preferences", static: false, private: false, access: { has: obj => "preferences" in obj, get: obj => obj.preferences }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _formatFish_decorators, { kind: "method", name: "formatFish", static: false, private: false, access: { has: obj => "formatFish" in obj, get: obj => obj.formatFish }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _formatPython_decorators, { kind: "method", name: "formatPython", static: false, private: false, access: { has: obj => "formatPython" in obj, get: obj => obj.formatPython }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
         }
         config = __runInitializers(this, _instanceExtraInitializers);
@@ -77,8 +84,17 @@ let PrettyPrintingService = (() => {
                 enabled: Schema.boolean().default(true).description('启用 PowerShell 美化打印；关闭后仍保留语法高亮'),
                 engine: Schema.union([Schema.const('prettier'), Schema.const('tree-sitter')]).default('prettier').description('PowerShell 格式化工具；Tree-sitter 仅做结构化布局'),
             }).default({}).volatile(),
+            javascript: Schema.object({
+                enabled: Schema.boolean().default(true).description('启用内联 JavaScript 美化打印；关闭后仍保留语法高亮'),
+                engine: Schema.union([Schema.const('prettier')]).default('prettier').description('JavaScript 格式化工具；浏览器内 Prettier'),
+            }).default({}).volatile(),
+            python: Schema.object({
+                enabled: Schema.boolean().default(true).description('启用内联 Python 美化打印；关闭后仍保留语法高亮'),
+                engine: Schema.union([Schema.const('ruff')]).default('ruff').description('Python 格式化工具；Host 依次尝试 ruff、black，均未安装时仅保留高亮'),
+            }).default({}).volatile(),
         });
         formatFishSource;
+        formatPythonSource;
         constructor(ctx, config) {
             super(ctx, 'prettyPrinting');
             this.config = config;
@@ -91,6 +107,11 @@ let PrettyPrintingService = (() => {
                 spawn: spec => host.subprocess.spawn(spec),
                 cwd: host.workingDirectory.defaultDirectory,
             });
+            this.formatPythonSource = createPythonFormatter({
+                resolveExecutable: (command, signal) => host.subprocess.resolveExecutable(command, undefined, signal),
+                spawn: spec => host.subprocess.spawn(spec),
+                cwd: host.workingDirectory.defaultDirectory,
+            });
         }
         preferences(signal) {
             void signal;
@@ -98,6 +119,9 @@ let PrettyPrintingService = (() => {
         }
         async formatFish(request, signal) {
             return this.formatFishSource(request?.text, signal);
+        }
+        async formatPython(request, signal) {
+            return this.formatPythonSource(request?.text, signal);
         }
     };
 })();

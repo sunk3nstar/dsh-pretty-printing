@@ -85,8 +85,77 @@ var require_fish_format = __commonJS({
   }
 });
 
+// typert-workspace/packages/pretty-printing/lib/host/python-format.cjs
+var require_python_format = __commonJS({
+  "typert-workspace/packages/pretty-printing/lib/host/python-format.cjs"(exports, module) {
+    "use strict";
+    var DEFAULT_LIMITS = { maxInputChars: 2e5, maxOutputBytes: 1e6, timeoutMs: 2e3 };
+    var CANDIDATES = [
+      { command: "ruff", argv: (path) => [path, "format", "--no-cache", "-"] },
+      { command: "black", argv: (path) => [path, "--quiet", "-"] }
+    ];
+    function createPythonFormatter2({ resolveExecutable, spawn, cwd, limits = DEFAULT_LIMITS }) {
+      let resolved;
+      async function resolveCandidate(signal) {
+        if (resolved !== void 0) return resolved;
+        for (const candidate of CANDIDATES) {
+          if (signal?.aborted) return null;
+          try {
+            const path = await resolveExecutable(candidate.command, signal);
+            resolved = { candidate, path };
+            return resolved;
+          } catch {
+          }
+        }
+        return null;
+      }
+      return async function formatPython(text, signal) {
+        if (typeof text !== "string" || text.trim() === "" || text.length > limits.maxInputChars) {
+          return { status: "invalid", reason: "input" };
+        }
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        const timer = setTimeout(abort, limits.timeoutMs);
+        signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) controller.abort();
+        try {
+          const found = await resolveCandidate(controller.signal);
+          if (found === null) return controller.signal.aborted ? { status: "failed", reason: "timeout" } : { status: "unavailable" };
+          if (controller.signal.aborted) return { status: "failed", reason: "timeout" };
+          const handle = spawn({
+            argv: found.candidate.argv(found.path),
+            cwd,
+            env: { LANG: "C.UTF-8", LC_ALL: "C.UTF-8", TERM: "dumb" },
+            stdio: {
+              stdin: { data: text },
+              stdout: { maxBytes: limits.maxOutputBytes },
+              stderr: { maxBytes: 16e3 }
+            },
+            graceMs: 100,
+            signal: controller.signal
+          });
+          const outcome = await handle.done;
+          const stdout = handle.collected.stdout?.readFrom(0);
+          if (stdout?.lossy) return { status: "failed", reason: "output-too-large" };
+          if (controller.signal.aborted) return { status: "failed", reason: "timeout" };
+          if (outcome.exitCode !== 0) return { status: "invalid", reason: "syntax" };
+          if (stdout === void 0) return { status: "failed", reason: "no-output" };
+          return { status: "ok", text: stdout.text };
+        } catch {
+          return { status: "failed", reason: controller.signal.aborted ? "timeout" : "spawn" };
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+        }
+      };
+    }
+    module.exports = { createPythonFormatter: createPythonFormatter2, DEFAULT_LIMITS, CANDIDATES };
+  }
+});
+
 // typert-workspace/packages/pretty-printing/lib/host/host.js
 var import_fish_format = __toESM(require_fish_format(), 1);
+var import_python_format = __toESM(require_python_format(), 1);
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 import Schema from "@deepseek-ai/schemastery";
 var __runInitializers = function(thisArg, initializers, value) {
@@ -129,6 +198,7 @@ var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializ
   done = true;
 };
 var { createFishFormatter } = import_fish_format.default;
+var { createPythonFormatter } = import_python_format.default;
 function sectionValue(section) {
   return typeof section === "object" && section !== null && "get" in section && typeof section.get === "function" ? section.get() : section;
 }
@@ -136,7 +206,9 @@ function preferenceSnapshot(config) {
   return {
     bash: sectionValue(config.bash),
     fish: sectionValue(config.fish),
-    powershell: sectionValue(config.powershell)
+    powershell: sectionValue(config.powershell),
+    javascript: sectionValue(config.javascript),
+    python: sectionValue(config.python)
   };
 }
 var PrettyPrintingService = (() => {
@@ -144,13 +216,16 @@ var PrettyPrintingService = (() => {
   let _instanceExtraInitializers = [];
   let _preferences_decorators;
   let _formatFish_decorators;
+  let _formatPython_decorators;
   return class PrettyPrintingService extends _classSuper {
     static {
       const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
       _preferences_decorators = [Remote("preferences")];
       _formatFish_decorators = [Remote("formatFish")];
+      _formatPython_decorators = [Remote("formatPython")];
       __esDecorate(this, null, _preferences_decorators, { kind: "method", name: "preferences", static: false, private: false, access: { has: (obj) => "preferences" in obj, get: (obj) => obj.preferences }, metadata: _metadata }, null, _instanceExtraInitializers);
       __esDecorate(this, null, _formatFish_decorators, { kind: "method", name: "formatFish", static: false, private: false, access: { has: (obj) => "formatFish" in obj, get: (obj) => obj.formatFish }, metadata: _metadata }, null, _instanceExtraInitializers);
+      __esDecorate(this, null, _formatPython_decorators, { kind: "method", name: "formatPython", static: false, private: false, access: { has: (obj) => "formatPython" in obj, get: (obj) => obj.formatPython }, metadata: _metadata }, null, _instanceExtraInitializers);
       if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
     }
     config = __runInitializers(this, _instanceExtraInitializers);
@@ -167,9 +242,18 @@ var PrettyPrintingService = (() => {
       powershell: Schema.object({
         enabled: Schema.boolean().default(true).description("\u542F\u7528 PowerShell \u7F8E\u5316\u6253\u5370\uFF1B\u5173\u95ED\u540E\u4ECD\u4FDD\u7559\u8BED\u6CD5\u9AD8\u4EAE"),
         engine: Schema.union([Schema.const("prettier"), Schema.const("tree-sitter")]).default("prettier").description("PowerShell \u683C\u5F0F\u5316\u5DE5\u5177\uFF1BTree-sitter \u4EC5\u505A\u7ED3\u6784\u5316\u5E03\u5C40")
+      }).default({}).volatile(),
+      javascript: Schema.object({
+        enabled: Schema.boolean().default(true).description("\u542F\u7528\u5185\u8054 JavaScript \u7F8E\u5316\u6253\u5370\uFF1B\u5173\u95ED\u540E\u4ECD\u4FDD\u7559\u8BED\u6CD5\u9AD8\u4EAE"),
+        engine: Schema.union([Schema.const("prettier")]).default("prettier").description("JavaScript \u683C\u5F0F\u5316\u5DE5\u5177\uFF1B\u6D4F\u89C8\u5668\u5185 Prettier")
+      }).default({}).volatile(),
+      python: Schema.object({
+        enabled: Schema.boolean().default(true).description("\u542F\u7528\u5185\u8054 Python \u7F8E\u5316\u6253\u5370\uFF1B\u5173\u95ED\u540E\u4ECD\u4FDD\u7559\u8BED\u6CD5\u9AD8\u4EAE"),
+        engine: Schema.union([Schema.const("ruff")]).default("ruff").description("Python \u683C\u5F0F\u5316\u5DE5\u5177\uFF1BHost \u4F9D\u6B21\u5C1D\u8BD5 ruff\u3001black\uFF0C\u5747\u672A\u5B89\u88C5\u65F6\u4EC5\u4FDD\u7559\u9AD8\u4EAE")
       }).default({}).volatile()
     });
     formatFishSource;
+    formatPythonSource;
     constructor(ctx, config) {
       super(ctx, "prettyPrinting");
       this.config = config;
@@ -182,6 +266,11 @@ var PrettyPrintingService = (() => {
         spawn: (spec) => host.subprocess.spawn(spec),
         cwd: host.workingDirectory.defaultDirectory
       });
+      this.formatPythonSource = createPythonFormatter({
+        resolveExecutable: (command, signal) => host.subprocess.resolveExecutable(command, void 0, signal),
+        spawn: (spec) => host.subprocess.spawn(spec),
+        cwd: host.workingDirectory.defaultDirectory
+      });
     }
     preferences(signal) {
       void signal;
@@ -189,6 +278,9 @@ var PrettyPrintingService = (() => {
     }
     async formatFish(request, signal) {
       return this.formatFishSource(request?.text, signal);
+    }
+    async formatPython(request, signal) {
+      return this.formatPythonSource(request?.text, signal);
     }
   };
 })();

@@ -10,5 +10,5 @@
     "rootDir": "src",
     "outDir": "lib/host"
   },
-  "include": ["src/host.ts", "src/contracts.ts", "src/fish-format.d.cts"]
+  "include": ["src/host.ts", "src/contracts.ts", "src/fish-format.d.cts", "src/python-format.d.cts"]
 }

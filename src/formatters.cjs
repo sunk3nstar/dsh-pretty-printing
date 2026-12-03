@@ -2,8 +2,13 @@ function withoutTrailingNewlines(text) {
   return text.replace(/(?:\r?\n)+$/, '')
 }
 
-function createFormatters({ bashProcessor, prettierFormat, powershellPlugin }) {
-  return async function formatSegment(segment, formatFish, signal, engine) {
+function remoteFormattedText(response) {
+  const result = response?.ok === true ? response.value : response
+  return result?.status === 'ok' ? withoutTrailingNewlines(result.text) : null
+}
+
+function createFormatters({ bashProcessor, prettierFormat, powershellPlugin, babelPlugin, estreePlugin }) {
+  return async function formatSegment(segment, formatFish, formatPython, signal, engine) {
     try {
       if (segment.literal || engine === 'tree-sitter') return null
       if (segment.language === 'bash') {
@@ -35,10 +40,20 @@ function createFormatters({ bashProcessor, prettierFormat, powershellPlugin }) {
           powershellBraceStyle: '1tbs',
         }))
       }
+      if (segment.language === 'javascript') {
+        return withoutTrailingNewlines(await prettierFormat(segment.text, {
+          parser: 'babel',
+          plugins: [babelPlugin, estreePlugin],
+          printWidth: 100,
+          tabWidth: 2,
+          useTabs: false,
+        }))
+      }
       if (segment.language === 'fish') {
-        const response = await formatFish({ text: segment.text }, signal)
-        const result = response?.ok === true ? response.value : response
-        return result?.status === 'ok' ? withoutTrailingNewlines(result.text) : null
+        return remoteFormattedText(await formatFish({ text: segment.text }, signal))
+      }
+      if (segment.language === 'python') {
+        return remoteFormattedText(await formatPython({ text: segment.text }, signal))
       }
     } catch {
       return null

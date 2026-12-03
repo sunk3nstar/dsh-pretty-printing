@@ -1,8 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import Schema from '@deepseek-ai/schemastery';
-import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig } from './contracts.ts';
-export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig } from './contracts.ts';
+import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts';
+export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts';
 declare module '@deepseek-ai/cordis' {
     interface Context {
         prettyPrinting: PrettyPrintingService;
@@ -39,6 +39,20 @@ export default class PrettyPrintingService extends TypertRemoteService {
             enabled: Schema<boolean, boolean, "defined">;
             engine: Schema<"tree-sitter" | "prettier", "tree-sitter" | "prettier", "defined">;
         }>>>, "volatile-defined">;
+        javascript: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"prettier", "prettier", "defined">;
+        }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"prettier", "prettier", "defined">;
+        }>>>, "volatile-defined">;
+        python: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"ruff", "ruff", "defined">;
+        }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"ruff", "ruff", "defined">;
+        }>>>, "volatile-defined">;
     }>>, Schemastery.ObjectT<NoInfer<{
         bash: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
             enabled: Schema<boolean, boolean, "defined">;
@@ -61,9 +75,25 @@ export default class PrettyPrintingService extends TypertRemoteService {
             enabled: Schema<boolean, boolean, "defined">;
             engine: Schema<"tree-sitter" | "prettier", "tree-sitter" | "prettier", "defined">;
         }>>>, "volatile-defined">;
+        javascript: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"prettier", "prettier", "defined">;
+        }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"prettier", "prettier", "defined">;
+        }>>>, "volatile-defined">;
+        python: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"ruff", "ruff", "defined">;
+        }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+            enabled: Schema<boolean, boolean, "defined">;
+            engine: Schema<"ruff", "ruff", "defined">;
+        }>>>, "volatile-defined">;
     }>>, "plain">;
     private formatFishSource;
+    private formatPythonSource;
     constructor(ctx: Context, config: RuntimeConfig);
     preferences(signal: AbortSignal): PrettyPrintingConfig;
     formatFish(request: FishFormatRequest, signal: AbortSignal): Promise<FishFormatResult>;
+    formatPython(request: PythonFormatRequest, signal: AbortSignal): Promise<PythonFormatResult>;
 }

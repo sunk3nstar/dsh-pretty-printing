@@ -1,1 +1,1 @@
-{"version":3,"file":"typert.remote-client.d.ts","names":["formatFish","preferences"],"sources":["../src/host.ts"],"sourcesContent":[null],"mappings":";;;;;;;;;;IA6EQA,U;IANNC,W;;;IAMMD,2B;IANNC,4B","ignoreList":[]}
+{"version":3,"file":"typert.remote-client.d.ts","names":["formatFish","formatPython","preferences"],"sources":["../src/host.ts"],"sourcesContent":[null],"mappings":";;;;;;;;;;IAiGQA,U;IAKAC,Y;IAXNC,W;;;IAMMF,2B;IAKAC,6B;IAXNC,4B","ignoreList":[]}

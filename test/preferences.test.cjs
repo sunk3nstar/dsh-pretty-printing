@@ -14,10 +14,14 @@ test('partial preferences preserve other defaults and reject unknown engines', (
     bash: { enabled: false, engine: 'tree-sitter' },
     fish: { engine: 'not-a-formatter' },
     powershell: { enabled: false },
+    javascript: { engine: 'tree-sitter' },
+    python: { enabled: false, engine: 'black' },
   }), {
     bash: { enabled: false, engine: 'tree-sitter' },
     fish: { enabled: true, engine: 'fish-indent' },
     powershell: { enabled: false, engine: 'prettier' },
+    javascript: { enabled: true, engine: 'prettier' },
+    python: { enabled: false, engine: 'ruff' },
   })
 })
 
@@ -28,9 +32,9 @@ test('Tree-sitter engine bypasses dedicated formatters', async () => {
     prettierFormat: async () => { called = true },
     powershellPlugin: {},
   })
-  assert.equal(await format({ language: 'bash', text: 'echo ok' }, null, undefined, 'tree-sitter'), null)
-  assert.equal(await format({ language: 'powershell', text: 'Write-Output ok' }, null, undefined, 'tree-sitter'), null)
-  assert.equal(await format({ language: 'fish', text: 'echo ok' }, async () => { called = true }, undefined, 'tree-sitter'), null)
+  assert.equal(await format({ language: 'bash', text: 'echo ok' }, null, null, undefined, 'tree-sitter'), null)
+  assert.equal(await format({ language: 'powershell', text: 'Write-Output ok' }, null, null, undefined, 'tree-sitter'), null)
+  assert.equal(await format({ language: 'fish', text: 'echo ok' }, async () => { called = true }, null, undefined, 'tree-sitter'), null)
   assert.equal(called, false)
 })
 

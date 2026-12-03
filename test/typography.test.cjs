@@ -29,6 +29,12 @@ test('card title matches the native tool title without guessing an embedded inte
   assert.ok(!source.includes("title: 'PowerShell'"))
 })
 
+test('settings cover embedded JavaScript and Python with their formatter engines', () => {
+  assert.ok(source.includes("javascript: ['prettier']"))
+  assert.ok(source.includes("python: ['ruff']"))
+  assert.ok(source.includes("javascript: 'JavaScript'"))
+})
+
 test('pipeline formatting is display-only and retains an original-layout control', () => {
   assert.ok(source.includes('navigator.clipboard.writeText(model.command)'))
   assert.ok(source.includes("setLayoutMode(formatted ? 'original' : 'formatted')"))

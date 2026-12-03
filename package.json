@@ -42,8 +42,8 @@
   ],
   "scripts": {
     "build:typert": "node scripts/generate-typert.mjs",
-    "build:client": "node -e \"require('./src/palette.cjs').paletteStyle()\" && esbuild src/client.js --bundle --format=iife --platform=browser --loader:.wasm=binary --alias:prettier=./node_modules/prettier/standalone.mjs --external:react --external:fs --external:fs/promises --outfile=client.js",
-    "build:host": "tsc -p typert-workspace/packages/pretty-printing/tsconfig.json && node -e \"require('fs').copyFileSync('typert-workspace/packages/pretty-printing/src/fish-format.cjs','typert-workspace/packages/pretty-printing/lib/host/fish-format.cjs')\" && esbuild typert-workspace/packages/pretty-printing/lib/host/host.js --bundle --format=esm --platform=node --packages=external --outfile=index.js",
+    "build:client": "node -e \"require('./src/palette.cjs').paletteStyle()\" && esbuild src/client.js --bundle --format=iife --platform=browser --loader:.wasm=binary --alias:prettier=./node_modules/prettier/standalone.mjs --alias:prettier/plugins/babel=./node_modules/prettier/plugins/babel.mjs --alias:prettier/plugins/estree=./node_modules/prettier/plugins/estree.mjs --external:react --external:fs --external:fs/promises --outfile=client.js",
+    "build:host": "tsc -p typert-workspace/packages/pretty-printing/tsconfig.json && node -e \"for (const name of ['fish-format','python-format']) require('fs').copyFileSync('typert-workspace/packages/pretty-printing/src/'+name+'.cjs','typert-workspace/packages/pretty-printing/lib/host/'+name+'.cjs')\" && esbuild typert-workspace/packages/pretty-printing/lib/host/host.js --bundle --format=esm --platform=node --packages=external --outfile=index.js",
     "build": "npm run build:typert && npm run build:client && npm run build:host",
     "pretest": "npm run build:host",
     "test": "node --test test/*.test.cjs test/*.test.mjs"

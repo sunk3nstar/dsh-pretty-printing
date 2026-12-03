@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
     const MAX_HIGHLIGHT_CHARS = 200000
     const AUTO_FORMAT_MIN_CHARS = 100
     let formatFish = async () => null
+    let formatPython = async () => null
     let preferences = normalizePreferences(globalThis.__DSH_PRETTY_PRINTING_CONFIG__)
     const preferenceListeners = new Set()
     const subscribePreferences = listener => {
@@ -221,7 +222,7 @@ window.__ModuleLoader__.load({
         Promise.all(segments.map(segment => {
           const setting = currentPreferences[segment.language]
           return resolveSegmentLayout(segment,
-            model.running || setting?.enabled === false ? null : text => formatSegment(segment, formatFish, controller.signal, setting?.engine),
+            model.running || setting?.enabled === false ? null : text => formatSegment(segment, formatFish, formatPython, controller.signal, setting?.engine),
             undefined,
             setting?.enabled !== false)
         })).then(entries => { if (active) setCstLayout({ command: model.command, entries }) })
@@ -284,7 +285,10 @@ window.__ModuleLoader__.load({
       bash: ['sh-syntax', 'tree-sitter'],
       fish: ['fish-indent', 'tree-sitter'],
       powershell: ['prettier', 'tree-sitter'],
+      javascript: ['prettier'],
+      python: ['ruff'],
     }
+    const LANGUAGE_LABELS = { bash: 'Bash', fish: 'Fish', powershell: 'PowerShell', javascript: 'JavaScript', python: 'Python' }
 
     function PrettyPrintingSettings({ view, configForm, t }) {
       const [draft, setDraft] = React.useState(null)
@@ -324,7 +328,7 @@ window.__ModuleLoader__.load({
         h('style', null, CSS),
         h('p', { className: 'dsh-sh-settings-description' }, t('settingsDescription')),
         Object.keys(LANGUAGE_ENGINES).map(language => h('fieldset', { className: 'dsh-sh-settings-section', key: language, disabled },
-          h('legend', null, language === 'powershell' ? 'PowerShell' : language[0].toUpperCase() + language.slice(1)),
+          h('legend', null, LANGUAGE_LABELS[language] ?? language),
           h('label', { className: 'dsh-sh-settings-toggle' },
             h('input', {
               type: 'checkbox', checked: draft[language].enabled,
@@ -466,8 +470,8 @@ window.__ModuleLoader__.load({
 @media(prefers-reduced-motion:reduce){.dsh-sh-row[data-state=preparing] .dsh-sh-title,.dsh-sh-row[data-state=running] .dsh-sh-title{animation:none}}
 `
 
-    const en = { title: 'Bash', formatCommand: 'Format command', originalLayout: 'Original layout', running: 'Running', failed: 'Failed', stopped: 'Stopped', preparing: 'Preparing', input: 'Input', output: 'Output', inspect: 'Inspect', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed — select the text manually', noOutput: 'No output', command: 'Shell command', exitCode: 'Exit {code}', signal: 'Signal {signal}', noExitCode: 'No exit code', done: 'Done', background: 'Started in background', settingsSummary: 'Choose formatting behavior for each Shell', settingsDescription: 'Formatting changes only the display. Copy always preserves the original command.', settingsEnabled: 'Enable pretty printing', settingsEngine: 'Formatter', settingsHelp: 'When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.', settingsLoading: 'Loading settings…', settingsUnavailable: 'Settings are unavailable. Reload the plugin and try again.', settingsSave: 'Save', settingsSaving: 'Saving…', settingsSaved: 'Saved', settingsFailed: 'Save failed. Your changes remain here for you to retry.', settingsReadOnly: 'This profile is read-only.' }
-    const zh = { title: '运行命令', formatCommand: '格式化命令', originalLayout: '原始布局', running: '运行中', failed: '失败', stopped: '已停止', preparing: '准备中', input: '输入', output: '输出', inspect: '检查', copy: '复制', copied: '已复制', copyFailed: '复制失败，请手动选择文本', noOutput: '无输出', command: 'Shell 指令', exitCode: '退出码 {code}', signal: '信号 {signal}', noExitCode: '无退出码', done: '完成', background: '已在后台启动', settingsSummary: '分别设置每种 Shell 的美化打印方式', settingsDescription: '格式化仅改变显示，复制始终保留原始命令。', settingsEnabled: '启用美化打印', settingsEngine: '格式化工具', settingsHelp: '关闭后保留语义高亮并使用原始布局。Tree-sitter 仅做结构化布局，不调用专用格式化工具。', settingsLoading: '正在加载设置…', settingsUnavailable: '设置不可用，请重新加载插件后重试。', settingsSave: '保存', settingsSaving: '正在保存…', settingsSaved: '已保存', settingsFailed: '保存失败，修改仍保留，可重试。', settingsReadOnly: '此配置为只读。' }
+    const en = { title: 'Bash', formatCommand: 'Format command', originalLayout: 'Original layout', running: 'Running', failed: 'Failed', stopped: 'Stopped', preparing: 'Preparing', input: 'Input', output: 'Output', inspect: 'Inspect', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed — select the text manually', noOutput: 'No output', command: 'Shell command', exitCode: 'Exit {code}', signal: 'Signal {signal}', noExitCode: 'No exit code', done: 'Done', background: 'Started in background', settingsSummary: 'Choose formatting behavior for each language', settingsDescription: 'Formatting changes only the display. Copy always preserves the original command.', settingsEnabled: 'Enable pretty printing', settingsEngine: 'Formatter', settingsHelp: 'When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.', settingsLoading: 'Loading settings…', settingsUnavailable: 'Settings are unavailable. Reload the plugin and try again.', settingsSave: 'Save', settingsSaving: 'Saving…', settingsSaved: 'Saved', settingsFailed: 'Save failed. Your changes remain here for you to retry.', settingsReadOnly: 'This profile is read-only.' }
+    const zh = { title: '运行命令', formatCommand: '格式化命令', originalLayout: '原始布局', running: '运行中', failed: '失败', stopped: '已停止', preparing: '准备中', input: '输入', output: '输出', inspect: '检查', copy: '复制', copied: '已复制', copyFailed: '复制失败，请手动选择文本', noOutput: '无输出', command: 'Shell 指令', exitCode: '退出码 {code}', signal: '信号 {signal}', noExitCode: '无退出码', done: '完成', background: '已在后台启动', settingsSummary: '分别设置每种语言的美化打印方式', settingsDescription: '格式化仅改变显示，复制始终保留原始命令。', settingsEnabled: '启用美化打印', settingsEngine: '格式化工具', settingsHelp: '关闭后保留语义高亮并使用原始布局。Tree-sitter 仅做结构化布局，不调用专用格式化工具。', settingsLoading: '正在加载设置…', settingsUnavailable: '设置不可用，请重新加载插件后重试。', settingsSave: '保存', settingsSaving: '正在保存…', settingsSaved: '已保存', settingsFailed: '保存失败，修改仍保留，可重试。', settingsReadOnly: '此配置为只读。' }
 
     return {
       inject: ['slots', 'locale', 'remote', 'configForms'],
@@ -477,6 +481,7 @@ window.__ModuleLoader__.load({
           const unmount = await ctx.remote.$mount(remoteContribution)
           ctx.effect(() => unmount, 'pretty printing Remote')
           formatFish = (request, signal) => ctx.remote.prettyPrinting.formatFish(request, signal)
+          formatPython = (request, signal) => ctx.remote.prettyPrinting.formatPython(request, signal)
           let preferenceController = null
           const refreshPreferences = async () => {
             preferenceController?.abort()
@@ -497,6 +502,7 @@ window.__ModuleLoader__.load({
           ctx.effect(() => () => {
             preferenceController?.abort()
             formatFish = async () => null
+            formatPython = async () => null
           }, 'pretty printing preference lifetime')
           await refreshPreferences()
         } catch {

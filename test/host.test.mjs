@@ -33,36 +33,54 @@ function spawnForTest(spec) {
   }
 }
 
-test('Host Remote marker is registered and real fish_indent formats without executing source', { skip: !existsSync('/usr/bin/fish_indent') }, async () => {
+function serviceContext() {
   const ctx = new Context()
   ctx.provide('subprocess')
   ctx.provide('workingDirectory')
   ctx.set('subprocess', { resolveExecutable: async name => `/usr/bin/${name}`, spawn: spawnForTest })
   ctx.set('workingDirectory', { defaultDirectory: process.cwd() })
-  const service = new Service(ctx, {
-    bash: { enabled: true, engine: 'sh-syntax' },
-    fish: { enabled: true, engine: 'fish-indent' },
-    powershell: { enabled: true, engine: 'prettier' },
-  })
-  assert.deepEqual(remoteMethods(service).map(method => method.method), ['preferences', 'formatFish'])
-  assert.deepEqual(Object.values(Service.Config.dict).map(section => section.meta.volatile), [true, true, true])
-  const configured = Service.Config({ powershell: { enabled: false, engine: 'tree-sitter' } })
+  return ctx
+}
+
+const DEFAULT_CONFIG = {
+  bash: { enabled: true, engine: 'sh-syntax' },
+  fish: { enabled: true, engine: 'fish-indent' },
+  powershell: { enabled: true, engine: 'prettier' },
+  javascript: { enabled: true, engine: 'prettier' },
+  python: { enabled: true, engine: 'ruff' },
+}
+
+test('Host Remote markers and volatile config sections cover every language', () => {
+  const service = new Service(serviceContext(), DEFAULT_CONFIG)
+  assert.deepEqual(remoteMethods(service).map(method => method.method), ['preferences', 'formatFish', 'formatPython'])
+  assert.deepEqual(Object.values(Service.Config.dict).map(section => section.meta.volatile), [true, true, true, true, true])
+  const configured = Service.Config({ powershell: { enabled: false, engine: 'tree-sitter' }, python: { enabled: false } })
   assert.equal(configured.bash.get().enabled, true)
   assert.equal(configured.fish.get().engine, 'fish-indent')
   assert.deepEqual(configured.powershell.get(), { enabled: false, engine: 'tree-sitter' })
-  const configuredCtx = new Context()
-  configuredCtx.provide('subprocess')
-  configuredCtx.provide('workingDirectory')
-  configuredCtx.set('subprocess', { resolveExecutable: async name => `/usr/bin/${name}`, spawn: spawnForTest })
-  configuredCtx.set('workingDirectory', { defaultDirectory: process.cwd() })
-  assert.deepEqual(new Service(configuredCtx, configured).preferences(), {
+  assert.deepEqual(configured.javascript.get(), { enabled: true, engine: 'prettier' })
+  assert.deepEqual(configured.python.get(), { enabled: false, engine: 'ruff' })
+  assert.deepEqual(new Service(serviceContext(), configured).preferences(), {
     bash: { enabled: true, engine: 'sh-syntax' },
     fish: { enabled: true, engine: 'fish-indent' },
     powershell: { enabled: false, engine: 'tree-sitter' },
+    javascript: { enabled: true, engine: 'prettier' },
+    python: { enabled: false, engine: 'ruff' },
   })
+})
+
+test('real fish_indent formats without executing source', { skip: !existsSync('/usr/bin/fish_indent') }, async () => {
+  const service = new Service(serviceContext(), DEFAULT_CONFIG)
   const result = await service.formatFish({ text: 'if true\necho ok|string upper\nend' })
   assert.equal(result.status, 'ok')
   assert.ok(result.text.includes('if true\n'))
   assert.ok(result.text.includes('echo ok | string upper'))
   assert.ok(result.text.includes('end'))
+})
+
+test('real ruff or black formats Python without executing source', { skip: !existsSync('/usr/bin/ruff') && !existsSync('/usr/bin/black') }, async () => {
+  const service = new Service(serviceContext(), DEFAULT_CONFIG)
+  const result = await service.formatPython({ text: 'x={1:2,3:4}\nprint( x[1] )' })
+  assert.equal(result.status, 'ok')
+  assert.ok(result.text.includes('print(x[1])'))
 })

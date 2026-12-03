@@ -2,10 +2,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
 import fishFormatterModule from './fish-format.cjs'
-import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig } from './contracts.ts'
+import pythonFormatterModule from './python-format.cjs'
+import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts'
 
-export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig } from './contracts.ts'
+export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts'
 const { createFishFormatter } = fishFormatterModule
+const { createPythonFormatter } = pythonFormatterModule
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -25,11 +27,15 @@ function preferenceSnapshot(config: {
   bash: ConfigSection<PrettyPrintingConfig['bash']>
   fish: ConfigSection<PrettyPrintingConfig['fish']>
   powershell: ConfigSection<PrettyPrintingConfig['powershell']>
+  javascript: ConfigSection<PrettyPrintingConfig['javascript']>
+  python: ConfigSection<PrettyPrintingConfig['python']>
 }): PrettyPrintingConfig {
   return {
     bash: sectionValue(config.bash),
     fish: sectionValue(config.fish),
     powershell: sectionValue(config.powershell),
+    javascript: sectionValue(config.javascript),
+    python: sectionValue(config.python),
   }
 }
 
@@ -52,8 +58,17 @@ export default class PrettyPrintingService extends TypertRemoteService {
       enabled: Schema.boolean().default(true).description('启用 PowerShell 美化打印；关闭后仍保留语法高亮'),
       engine: Schema.union([Schema.const('prettier'), Schema.const('tree-sitter')]).default('prettier').description('PowerShell 格式化工具；Tree-sitter 仅做结构化布局'),
     }).default({}).volatile(),
+    javascript: Schema.object({
+      enabled: Schema.boolean().default(true).description('启用内联 JavaScript 美化打印；关闭后仍保留语法高亮'),
+      engine: Schema.union([Schema.const('prettier')]).default('prettier').description('JavaScript 格式化工具；浏览器内 Prettier'),
+    }).default({}).volatile(),
+    python: Schema.object({
+      enabled: Schema.boolean().default(true).description('启用内联 Python 美化打印；关闭后仍保留语法高亮'),
+      engine: Schema.union([Schema.const('ruff')]).default('ruff').description('Python 格式化工具；Host 依次尝试 ruff、black，均未安装时仅保留高亮'),
+    }).default({}).volatile(),
   })
   private formatFishSource: ReturnType<typeof createFishFormatter>
+  private formatPythonSource: ReturnType<typeof createPythonFormatter>
 
   constructor(ctx: Context, private readonly config: RuntimeConfig) {
     super(ctx, 'prettyPrinting')
@@ -62,6 +77,11 @@ export default class PrettyPrintingService extends TypertRemoteService {
       table.push({ kind: 'global', name: '__DSH_PRETTY_PRINTING_CONFIG__', value: preferenceSnapshot(config) })
     })
     this.formatFishSource = createFishFormatter({
+      resolveExecutable: (command, signal) => host.subprocess.resolveExecutable(command, undefined, signal),
+      spawn: spec => host.subprocess.spawn(spec),
+      cwd: host.workingDirectory.defaultDirectory,
+    })
+    this.formatPythonSource = createPythonFormatter({
       resolveExecutable: (command, signal) => host.subprocess.resolveExecutable(command, undefined, signal),
       spawn: spec => host.subprocess.spawn(spec),
       cwd: host.workingDirectory.defaultDirectory,
@@ -77,5 +97,10 @@ export default class PrettyPrintingService extends TypertRemoteService {
   @Remote('formatFish')
   async formatFish(request: FishFormatRequest, signal: AbortSignal): Promise<FishFormatResult> {
     return this.formatFishSource(request?.text, signal)
+  }
+
+  @Remote('formatPython')
+  async formatPython(request: PythonFormatRequest, signal: AbortSignal): Promise<PythonFormatResult> {
+    return this.formatPythonSource(request?.text, signal)
   }
 }
