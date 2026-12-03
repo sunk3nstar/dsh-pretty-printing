@@ -4,15 +4,17 @@ import type {
   TypertRemoteInfo,
   TypertRemoteMethod,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from 'dsh-pretty-printing/contracts'
+import type { FishFormatRequest, FishFormatResult, PrettyPrintingCapabilities, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from 'dsh-pretty-printing/contracts'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$7072657474795072696e74696e67 {
+    capabilities: (signal?: AbortSignal) => Promise<RemoteResult<PrettyPrintingCapabilities>>
     formatFish: (request: FishFormatRequest, signal?: AbortSignal) => Promise<RemoteResult<FishFormatResult>>
     formatPython: (request: PythonFormatRequest, signal?: AbortSignal) => Promise<RemoteResult<PythonFormatResult>>
     preferences: (signal?: AbortSignal) => Promise<RemoteResult<PrettyPrintingConfig>>
   }
   interface TypertRemoteMap {
+    'prettyPrinting/capabilities': (signal?: AbortSignal) => Promise<RemoteResult<PrettyPrintingCapabilities>>
     'prettyPrinting/formatFish': (request: FishFormatRequest, signal?: AbortSignal) => Promise<RemoteResult<FishFormatResult>>
     'prettyPrinting/formatPython': (request: PythonFormatRequest, signal?: AbortSignal) => Promise<RemoteResult<PythonFormatResult>>
     'prettyPrinting/preferences': (signal?: AbortSignal) => Promise<RemoteResult<PrettyPrintingConfig>>
@@ -23,6 +25,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 }
 
 export declare const TYPERT_REMOTE: TypertRemoteInfo<{
+  readonly 'prettyPrinting/capabilities': TypertRemoteMethod<{  }, PrettyPrintingCapabilities>
   readonly 'prettyPrinting/formatFish': TypertRemoteMethod<{ readonly 'request': FishFormatRequest }, FishFormatResult>
   readonly 'prettyPrinting/formatPython': TypertRemoteMethod<{ readonly 'request': PythonFormatRequest }, PythonFormatResult>
   readonly 'prettyPrinting/preferences': TypertRemoteMethod<{  }, PrettyPrintingConfig>

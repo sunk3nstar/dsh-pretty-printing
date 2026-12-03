@@ -56,15 +56,18 @@ let PrettyPrintingService = (() => {
     let _classSuper = TypertRemoteService;
     let _instanceExtraInitializers = [];
     let _preferences_decorators;
+    let _capabilities_decorators;
     let _formatFish_decorators;
     let _formatPython_decorators;
     return class PrettyPrintingService extends _classSuper {
         static {
             const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
             _preferences_decorators = [Remote('preferences')];
+            _capabilities_decorators = [Remote('capabilities')];
             _formatFish_decorators = [Remote('formatFish')];
             _formatPython_decorators = [Remote('formatPython')];
             __esDecorate(this, null, _preferences_decorators, { kind: "method", name: "preferences", static: false, private: false, access: { has: obj => "preferences" in obj, get: obj => obj.preferences }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _capabilities_decorators, { kind: "method", name: "capabilities", static: false, private: false, access: { has: obj => "capabilities" in obj, get: obj => obj.capabilities }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _formatFish_decorators, { kind: "method", name: "formatFish", static: false, private: false, access: { has: obj => "formatFish" in obj, get: obj => obj.formatFish }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _formatPython_decorators, { kind: "method", name: "formatPython", static: false, private: false, access: { has: obj => "formatPython" in obj, get: obj => obj.formatPython }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
@@ -95,10 +98,12 @@ let PrettyPrintingService = (() => {
         });
         formatFishSource;
         formatPythonSource;
+        resolveExecutable;
         constructor(ctx, config) {
             super(ctx, 'prettyPrinting');
             this.config = config;
             const host = ctx;
+            this.resolveExecutable = (command, signal) => host.subprocess.resolveExecutable(command, undefined, signal);
             host.on('webserver/index-inject', (table) => {
                 table.push({ kind: 'global', name: '__DSH_PRETTY_PRINTING_CONFIG__', value: preferenceSnapshot(config) });
             });
@@ -116,6 +121,19 @@ let PrettyPrintingService = (() => {
         preferences(signal) {
             void signal;
             return preferenceSnapshot(this.config);
+        }
+        async capabilities(signal) {
+            const probe = async (command) => {
+                try {
+                    await this.resolveExecutable(command, signal);
+                    return true;
+                }
+                catch {
+                    return false;
+                }
+            };
+            const [fishIndent, ruff, black] = await Promise.all([probe('fish_indent'), probe('ruff'), probe('black')]);
+            return { fishIndent, ruff, black };
         }
         async formatFish(request, signal) {
             return this.formatFishSource(request?.text, signal);

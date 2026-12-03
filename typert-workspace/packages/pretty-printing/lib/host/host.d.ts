@@ -1,8 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import Schema from '@deepseek-ai/schemastery';
-import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts';
-export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts';
+import type { FishFormatRequest, FishFormatResult, PrettyPrintingCapabilities, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts';
+export type { FishFormatRequest, FishFormatResult, PrettyPrintingCapabilities, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts';
 declare module '@deepseek-ai/cordis' {
     interface Context {
         prettyPrinting: PrettyPrintingService;
@@ -92,8 +92,10 @@ export default class PrettyPrintingService extends TypertRemoteService {
     }>>, "plain">;
     private formatFishSource;
     private formatPythonSource;
+    private resolveExecutable;
     constructor(ctx: Context, config: RuntimeConfig);
     preferences(signal: AbortSignal): PrettyPrintingConfig;
+    capabilities(signal: AbortSignal): Promise<PrettyPrintingCapabilities>;
     formatFish(request: FishFormatRequest, signal: AbortSignal): Promise<FishFormatResult>;
     formatPython(request: PythonFormatRequest, signal: AbortSignal): Promise<PythonFormatResult>;
 }

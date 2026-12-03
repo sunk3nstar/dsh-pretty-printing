@@ -29288,6 +29288,44 @@ ${JSON.stringify(symbolNames, null, 2)}`);
     }
   });
 
+  // src/capabilities.cjs
+  var require_capabilities = __commonJS2({
+    "src/capabilities.cjs"(exports2, module2) {
+      var { ENGINES } = require_preferences();
+      function normalizeCapabilities2(input2) {
+        const source = typeof input2 === "object" && input2 !== null ? input2 : {};
+        return {
+          fishIndent: source.fishIndent === true,
+          ruff: source.ruff === true,
+          black: source.black === true
+        };
+      }
+      function engineAvailable2(language, engine, capabilities) {
+        if (capabilities === null) return true;
+        if (engine === "fish-indent") return capabilities.fishIndent;
+        if (engine === "ruff") return capabilities.ruff || capabilities.black;
+        return true;
+      }
+      function hasAvailableEngine2(language, capabilities) {
+        const engines = ENGINES[language];
+        if (engines === void 0) return true;
+        return engines.some((engine) => engineAvailable2(language, engine, capabilities));
+      }
+      function effectiveEnabled2(language, enabled, capabilities) {
+        return hasAvailableEngine2(language, capabilities) ? enabled : false;
+      }
+      function effectiveEngine2(language, engine, capabilities) {
+        if (language === "fish" && engine === "fish-indent" && capabilities !== null && !capabilities.fishIndent) return "tree-sitter";
+        return engine;
+      }
+      function pythonTool2(capabilities) {
+        if (capabilities === null) return "ruff";
+        return capabilities.ruff ? "ruff" : capabilities.black ? "black" : null;
+      }
+      module2.exports = { normalizeCapabilities: normalizeCapabilities2, effectiveEngine: effectiveEngine2, effectiveEnabled: effectiveEnabled2, engineAvailable: engineAvailable2, hasAvailableEngine: hasAvailableEngine2, pythonTool: pythonTool2 };
+    }
+  });
+
   // palette.json
   var require_palette = __commonJS2({
     "palette.json"(exports2, module2) {
@@ -49909,11 +49947,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     TYPERT_REMOTE: () => TYPERT_REMOTE,
     default: () => typert_remote_client_default
   });
-  var dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema$value, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema, dsh_pretty_printing_prettyPrinting_formatFish_result$schema$value, dsh_pretty_printing_prettyPrinting_formatFish_result$schema, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0$schema$value, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0$schema, dsh_pretty_printing_prettyPrinting_formatPython_result$schema$value, dsh_pretty_printing_prettyPrinting_formatPython_result$schema, dsh_pretty_printing_prettyPrinting_preferences_result$schema$value, dsh_pretty_printing_prettyPrinting_preferences_result$schema, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0_strict$schema$value, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0_strict$schema, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0_strict$schema$value, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0_strict$schema, TYPERT_REMOTE, typert_remote_client_default;
+  var dsh_pretty_printing_prettyPrinting_capabilities_result$schema$value, dsh_pretty_printing_prettyPrinting_capabilities_result$schema, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema$value, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema, dsh_pretty_printing_prettyPrinting_formatFish_result$schema$value, dsh_pretty_printing_prettyPrinting_formatFish_result$schema, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0$schema$value, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0$schema, dsh_pretty_printing_prettyPrinting_formatPython_result$schema$value, dsh_pretty_printing_prettyPrinting_formatPython_result$schema, dsh_pretty_printing_prettyPrinting_preferences_result$schema$value, dsh_pretty_printing_prettyPrinting_preferences_result$schema, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0_strict$schema$value, dsh_pretty_printing_prettyPrinting_formatFish_parameter_0_strict$schema, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0_strict$schema$value, dsh_pretty_printing_prettyPrinting_formatPython_parameter_0_strict$schema, TYPERT_REMOTE, typert_remote_client_default;
   var init_typert_remote_client = __esm({
     "lib/typert.remote-client.js"() {
       init_zod();
       init_remote_info();
+      dsh_pretty_printing_prettyPrinting_capabilities_result$schema = () => dsh_pretty_printing_prettyPrinting_capabilities_result$schema$value ??= external_exports.object({
+        "fishIndent": external_exports.boolean(),
+        "ruff": external_exports.boolean(),
+        "black": external_exports.boolean()
+      });
       dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema = () => dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema$value ??= external_exports.object({
         "text": external_exports.string()
       });
@@ -49975,6 +50018,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       TYPERT_REMOTE = createTypertRemoteInfo({
         package: "dsh-pretty-printing",
         methods: {
+          "prettyPrinting/capabilities": {
+            service: "prettyPrinting",
+            invocation: { kind: "direct" },
+            parameters: [],
+            cancellation: { parameter: "signal" },
+            result: {
+              mode: "strict",
+              typeSymbol: "dsh-pretty-printing/contracts#PrettyPrintingCapabilities",
+              create: dsh_pretty_printing_prettyPrinting_capabilities_result$schema,
+              jsonSchema: { "type": "object", "properties": { "fishIndent": { "type": "boolean" }, "ruff": { "type": "boolean" }, "black": { "type": "boolean" } }, "required": ["fishIndent", "ruff", "black"], "additionalProperties": true }
+            },
+            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 100, "column": 9 }
+          },
           "prettyPrinting/formatFish": {
             service: "prettyPrinting",
             invocation: { kind: "direct" },
@@ -50003,7 +50059,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
               create: dsh_pretty_printing_prettyPrinting_formatFish_result$schema,
               jsonSchema: { "oneOf": [{ "type": "object", "properties": { "status": { "type": "string", "const": "ok" }, "text": { "type": "string" } }, "required": ["status", "text"], "additionalProperties": true }, { "type": "object", "properties": { "status": { "type": "string", "const": "unavailable" } }, "required": ["status"], "additionalProperties": true }, { "type": "object", "properties": { "status": { "type": "string", "const": "invalid" }, "reason": { "type": "string", "enum": ["input", "syntax"] } }, "required": ["status", "reason"], "additionalProperties": true }, { "type": "object", "properties": { "status": { "type": "string", "const": "failed" }, "reason": { "type": "string", "enum": ["timeout", "spawn", "output-too-large", "no-output"] } }, "required": ["status", "reason"], "additionalProperties": true }] }
             },
-            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 98, "column": 9 }
+            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 114, "column": 9 }
           },
           "prettyPrinting/formatPython": {
             service: "prettyPrinting",
@@ -50033,7 +50089,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
               create: dsh_pretty_printing_prettyPrinting_formatPython_result$schema,
               jsonSchema: { "oneOf": [{ "type": "object", "properties": { "status": { "type": "string", "const": "ok" }, "text": { "type": "string" } }, "required": ["status", "text"], "additionalProperties": true }, { "type": "object", "properties": { "status": { "type": "string", "const": "unavailable" } }, "required": ["status"], "additionalProperties": true }, { "type": "object", "properties": { "status": { "type": "string", "const": "invalid" }, "reason": { "type": "string", "enum": ["input", "syntax"] } }, "required": ["status", "reason"], "additionalProperties": true }, { "type": "object", "properties": { "status": { "type": "string", "const": "failed" }, "reason": { "type": "string", "enum": ["timeout", "spawn", "output-too-large", "no-output"] } }, "required": ["status", "reason"], "additionalProperties": true }] }
             },
-            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 103, "column": 9 }
+            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 119, "column": 9 }
           },
           "prettyPrinting/preferences": {
             service: "prettyPrinting",
@@ -50046,7 +50102,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
               create: dsh_pretty_printing_prettyPrinting_preferences_result$schema,
               jsonSchema: { "type": "object", "properties": { "bash": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "engine": { "type": "string", "enum": ["sh-syntax", "tree-sitter"] } }, "required": ["enabled", "engine"], "additionalProperties": true }, "fish": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "engine": { "type": "string", "enum": ["tree-sitter", "fish-indent"] } }, "required": ["enabled", "engine"], "additionalProperties": true }, "powershell": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "engine": { "type": "string", "enum": ["tree-sitter", "prettier"] } }, "required": ["enabled", "engine"], "additionalProperties": true }, "javascript": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "engine": { "type": "string", "const": "prettier" } }, "required": ["enabled", "engine"], "additionalProperties": true }, "python": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "engine": { "type": "string", "const": "ruff" } }, "required": ["enabled", "engine"], "additionalProperties": true } }, "required": ["bash", "fish", "powershell", "javascript", "python"], "additionalProperties": true }
             },
-            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 92, "column": 3 }
+            sourceLocation: { "file": "packages/pretty-printing/src/host.ts", "line": 94, "column": 3 }
           }
         }
       }, external_exports);
@@ -50060,6 +50116,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
   var { resolveSegmentLayout } = require_segment_layout();
   var { segmentLayout } = require_pipeline();
   var { normalizePreferences } = require_preferences();
+  var { normalizeCapabilities, effectiveEngine, effectiveEnabled, engineAvailable, hasAvailableEngine, pythonTool } = require_capabilities();
   var { paletteStyle } = require_palette2();
   var remoteContribution = (init_typert_remote_client(), __toCommonJS2(typert_remote_client_exports)).default;
   window.__ModuleLoader__.load({
@@ -50082,6 +50139,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       const updatePreferences = (value) => {
         preferences = normalizePreferences(value);
         for (const listener of preferenceListeners) listener();
+      };
+      let capabilities = null;
+      const capabilityListeners = /* @__PURE__ */ new Set();
+      const subscribeCapabilities = (listener) => {
+        capabilityListeners.add(listener);
+        return () => capabilityListeners.delete(listener);
+      };
+      const getCapabilities = () => capabilities;
+      const updateCapabilities = (value) => {
+        capabilities = value === null ? null : normalizeCapabilities(value);
+        for (const listener of capabilityListeners) listener();
       };
       function firstLine(text) {
         const newline = text.indexOf("\n");
@@ -50242,6 +50310,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         const [layoutMode, setLayoutMode] = React.useState("auto");
         const [cstLayout, setCstLayout] = React.useState(null);
         const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences);
+        const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
         const segments = React.useMemo(() => model.command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(model.command) : null, [model.command]);
         React.useEffect(() => {
           setCstLayout(null);
@@ -50250,11 +50319,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           const controller = new AbortController();
           Promise.all(segments.map((segment) => {
             const setting = currentPreferences[segment.language];
+            const engine = effectiveEngine(segment.language, setting?.engine, currentCapabilities);
+            const printingEnabled = effectiveEnabled(segment.language, setting?.enabled !== false, currentCapabilities);
             return resolveSegmentLayout(
               segment,
-              model.running || setting?.enabled === false ? null : (text) => formatSegment(segment, formatFish, formatPython, controller.signal, setting?.engine),
+              model.running || !printingEnabled ? null : (text) => formatSegment(segment, formatFish, formatPython, controller.signal, engine),
               void 0,
-              setting?.enabled !== false
+              printingEnabled
             );
           })).then((entries) => {
             if (active) setCstLayout({ command: model.command, entries });
@@ -50263,7 +50334,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             active = false;
             controller.abort();
           };
-        }, [segments, model.command, model.running, currentPreferences]);
+        }, [segments, model.command, model.running, currentPreferences, currentCapabilities]);
         const activeCst = cstLayout?.command === model.command ? cstLayout : null;
         const layoutGroups = React.useMemo(() => segments?.map(
           (segment, index) => segmentLayout(activeCst?.entries[index].segment ?? segment, activeCst?.entries[index].breaks, activeCst !== null)
@@ -50342,15 +50413,35 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         python: ["ruff"]
       };
       const LANGUAGE_LABELS = { bash: "Bash", fish: "Fish", powershell: "PowerShell", javascript: "JavaScript", python: "Python" };
-      function PrettyPrintingSettings({ view, configForm, t }) {
+      function PrettyPrintingSettings({ view, configForm, refreshCapabilities, t }) {
         const [draft, setDraft] = React.useState(null);
         const [saveState, setSaveState] = React.useState("idle");
         const subscribe = React.useCallback((listener) => configForm.subscribe(listener), [configForm]);
         const getSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm]);
         const state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+        const caps = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
         React.useEffect(() => {
           if (state?.status === "ready") setDraft(normalizePreferences(state.value));
         }, [state?.status, state?.value]);
+        React.useEffect(() => {
+          void refreshCapabilities();
+        }, [refreshCapabilities]);
+        React.useEffect(() => {
+          if (caps === null) return;
+          setDraft((current) => {
+            if (current === null) return current;
+            let next = current;
+            if (!caps.fishIndent && next.fish.engine === "fish-indent") {
+              next = { ...next, fish: { ...next.fish, engine: "tree-sitter" } };
+            }
+            for (const language of Object.keys(LANGUAGE_ENGINES)) {
+              if (!hasAvailableEngine(language, caps) && next[language].enabled) {
+                next = { ...next, [language]: { ...next[language], enabled: false } };
+              }
+            }
+            return next;
+          });
+        }, [caps]);
         if (view === "summary") return t("settingsSummary");
         if (state?.status !== "ready" || draft === null) {
           return h(
@@ -50365,6 +50456,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           setDraft((current) => ({ ...current, [language]: { ...current[language], [field]: value } }));
           setSaveState("idle");
         };
+        const engineLabel = (language, engine) => {
+          if (language === "python") {
+            const tool = pythonTool(caps);
+            return tool === null ? `ruff / black${t("engineUnavailable")}` : tool;
+          }
+          return engineAvailable(language, engine, caps) ? engine : engine + t("engineUnavailable");
+        };
+        const helpKey = (language) => language === "fish" && caps !== null && !caps.fishIndent ? "settingsHelpFishMissing" : language === "python" && caps !== null && !caps.ruff && !caps.black ? "settingsHelpPythonMissing" : "settingsHelp";
         const save = async (event) => {
           event.preventDefault();
           setSaveState("saving");
@@ -50394,6 +50493,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
               h("input", {
                 type: "checkbox",
                 checked: draft[language].enabled,
+                disabled: !hasAvailableEngine(language, caps),
                 onChange: (event) => update(language, "enabled", event.currentTarget.checked)
               }),
               t("settingsEnabled")
@@ -50403,11 +50503,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
               { className: "dsh-sh-settings-engine" },
               h("span", null, t("settingsEngine")),
               h("select", {
-                value: draft[language].engine,
+                value: effectiveEngine(language, draft[language].engine, caps),
                 onChange: (event) => update(language, "engine", event.currentTarget.value)
-              }, LANGUAGE_ENGINES[language].map((engine) => h("option", { value: engine, key: engine }, engine)))
+              }, LANGUAGE_ENGINES[language].map((engine) => h("option", { value: engine, key: engine, disabled: !engineAvailable(language, engine, caps) }, engineLabel(language, engine))))
             ),
-            h("p", { className: "dsh-sh-settings-help" }, t("settingsHelp"))
+            h("p", { className: "dsh-sh-settings-help" }, t(helpKey(language)))
           )),
           h(
             "div",
@@ -50552,39 +50652,59 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 @keyframes dsh-sh-pulse{50%{opacity:.55}}
 @media(prefers-reduced-motion:reduce){.dsh-sh-row[data-state=preparing] .dsh-sh-title,.dsh-sh-row[data-state=running] .dsh-sh-title{animation:none}}
 `;
-      const en3 = { title: "Bash", formatCommand: "Format command", originalLayout: "Original layout", running: "Running", failed: "Failed", stopped: "Stopped", preparing: "Preparing", input: "Input", output: "Output", inspect: "Inspect", copy: "Copy", copied: "Copied", copyFailed: "Copy failed \u2014 select the text manually", noOutput: "No output", command: "Shell command", exitCode: "Exit {code}", signal: "Signal {signal}", noExitCode: "No exit code", done: "Done", background: "Started in background", settingsSummary: "Choose formatting behavior for each language", settingsDescription: "Formatting changes only the display. Copy always preserves the original command.", settingsEnabled: "Enable pretty printing", settingsEngine: "Formatter", settingsHelp: "When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.", settingsLoading: "Loading settings\u2026", settingsUnavailable: "Settings are unavailable. Reload the plugin and try again.", settingsSave: "Save", settingsSaving: "Saving\u2026", settingsSaved: "Saved", settingsFailed: "Save failed. Your changes remain here for you to retry.", settingsReadOnly: "This profile is read-only." };
-      const zh = { title: "\u8FD0\u884C\u547D\u4EE4", formatCommand: "\u683C\u5F0F\u5316\u547D\u4EE4", originalLayout: "\u539F\u59CB\u5E03\u5C40", running: "\u8FD0\u884C\u4E2D", failed: "\u5931\u8D25", stopped: "\u5DF2\u505C\u6B62", preparing: "\u51C6\u5907\u4E2D", input: "\u8F93\u5165", output: "\u8F93\u51FA", inspect: "\u68C0\u67E5", copy: "\u590D\u5236", copied: "\u5DF2\u590D\u5236", copyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u672C", noOutput: "\u65E0\u8F93\u51FA", command: "Shell \u6307\u4EE4", exitCode: "\u9000\u51FA\u7801 {code}", signal: "\u4FE1\u53F7 {signal}", noExitCode: "\u65E0\u9000\u51FA\u7801", done: "\u5B8C\u6210", background: "\u5DF2\u5728\u540E\u53F0\u542F\u52A8", settingsSummary: "\u5206\u522B\u8BBE\u7F6E\u6BCF\u79CD\u8BED\u8A00\u7684\u7F8E\u5316\u6253\u5370\u65B9\u5F0F", settingsDescription: "\u683C\u5F0F\u5316\u4EC5\u6539\u53D8\u663E\u793A\uFF0C\u590D\u5236\u59CB\u7EC8\u4FDD\u7559\u539F\u59CB\u547D\u4EE4\u3002", settingsEnabled: "\u542F\u7528\u7F8E\u5316\u6253\u5370", settingsEngine: "\u683C\u5F0F\u5316\u5DE5\u5177", settingsHelp: "\u5173\u95ED\u540E\u4FDD\u7559\u8BED\u4E49\u9AD8\u4EAE\u5E76\u4F7F\u7528\u539F\u59CB\u5E03\u5C40\u3002Tree-sitter \u4EC5\u505A\u7ED3\u6784\u5316\u5E03\u5C40\uFF0C\u4E0D\u8C03\u7528\u4E13\u7528\u683C\u5F0F\u5316\u5DE5\u5177\u3002", settingsLoading: "\u6B63\u5728\u52A0\u8F7D\u8BBE\u7F6E\u2026", settingsUnavailable: "\u8BBE\u7F6E\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u52A0\u8F7D\u63D2\u4EF6\u540E\u91CD\u8BD5\u3002", settingsSave: "\u4FDD\u5B58", settingsSaving: "\u6B63\u5728\u4FDD\u5B58\u2026", settingsSaved: "\u5DF2\u4FDD\u5B58", settingsFailed: "\u4FDD\u5B58\u5931\u8D25\uFF0C\u4FEE\u6539\u4ECD\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5\u3002", settingsReadOnly: "\u6B64\u914D\u7F6E\u4E3A\u53EA\u8BFB\u3002" };
+      const en3 = { title: "Bash", formatCommand: "Format command", originalLayout: "Original layout", running: "Running", failed: "Failed", stopped: "Stopped", preparing: "Preparing", input: "Input", output: "Output", inspect: "Inspect", copy: "Copy", copied: "Copied", copyFailed: "Copy failed \u2014 select the text manually", noOutput: "No output", command: "Shell command", exitCode: "Exit {code}", signal: "Signal {signal}", noExitCode: "No exit code", done: "Done", background: "Started in background", settingsSummary: "Choose formatting behavior for each language", settingsDescription: "Formatting changes only the display. Copy always preserves the original command.", settingsEnabled: "Enable pretty printing", settingsEngine: "Formatter", settingsHelp: "When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.", engineUnavailable: " (not installed)", settingsHelpFishMissing: "fish_indent is not installed on this Host; Fish falls back to Tree-sitter structured layout.", settingsHelpPythonMissing: "Formatting needs ruff or black on the Host; neither is installed, so pretty printing is off by default and Python keeps highlighting only.", settingsLoading: "Loading settings\u2026", settingsUnavailable: "Settings are unavailable. Reload the plugin and try again.", settingsSave: "Save", settingsSaving: "Saving\u2026", settingsSaved: "Saved", settingsFailed: "Save failed. Your changes remain here for you to retry.", settingsReadOnly: "This profile is read-only." };
+      const zh = { title: "\u8FD0\u884C\u547D\u4EE4", formatCommand: "\u683C\u5F0F\u5316\u547D\u4EE4", originalLayout: "\u539F\u59CB\u5E03\u5C40", running: "\u8FD0\u884C\u4E2D", failed: "\u5931\u8D25", stopped: "\u5DF2\u505C\u6B62", preparing: "\u51C6\u5907\u4E2D", input: "\u8F93\u5165", output: "\u8F93\u51FA", inspect: "\u68C0\u67E5", copy: "\u590D\u5236", copied: "\u5DF2\u590D\u5236", copyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u672C", noOutput: "\u65E0\u8F93\u51FA", command: "Shell \u6307\u4EE4", exitCode: "\u9000\u51FA\u7801 {code}", signal: "\u4FE1\u53F7 {signal}", noExitCode: "\u65E0\u9000\u51FA\u7801", done: "\u5B8C\u6210", background: "\u5DF2\u5728\u540E\u53F0\u542F\u52A8", settingsSummary: "\u5206\u522B\u8BBE\u7F6E\u6BCF\u79CD\u8BED\u8A00\u7684\u7F8E\u5316\u6253\u5370\u65B9\u5F0F", settingsDescription: "\u683C\u5F0F\u5316\u4EC5\u6539\u53D8\u663E\u793A\uFF0C\u590D\u5236\u59CB\u7EC8\u4FDD\u7559\u539F\u59CB\u547D\u4EE4\u3002", settingsEnabled: "\u542F\u7528\u7F8E\u5316\u6253\u5370", settingsEngine: "\u683C\u5F0F\u5316\u5DE5\u5177", settingsHelp: "\u5173\u95ED\u540E\u4FDD\u7559\u8BED\u4E49\u9AD8\u4EAE\u5E76\u4F7F\u7528\u539F\u59CB\u5E03\u5C40\u3002Tree-sitter \u4EC5\u505A\u7ED3\u6784\u5316\u5E03\u5C40\uFF0C\u4E0D\u8C03\u7528\u4E13\u7528\u683C\u5F0F\u5316\u5DE5\u5177\u3002", engineUnavailable: "\uFF08\u672A\u5B89\u88C5\uFF09", settingsHelpFishMissing: "\u672C\u673A\u672A\u5B89\u88C5 fish_indent\uFF0CFish \u56DE\u9000\u5230 Tree-sitter \u7ED3\u6784\u5316\u5E03\u5C40\u3002", settingsHelpPythonMissing: "\u683C\u5F0F\u5316\u9700\u8981\u672C\u673A\u5B89\u88C5 ruff \u6216 black\uFF1B\u5F53\u524D\u5747\u672A\u5B89\u88C5\uFF0C\u9ED8\u8BA4\u7981\u7528\u7F8E\u5316\u6253\u5370\uFF0CPython \u4EC5\u4FDD\u7559\u9AD8\u4EAE\u3002", settingsLoading: "\u6B63\u5728\u52A0\u8F7D\u8BBE\u7F6E\u2026", settingsUnavailable: "\u8BBE\u7F6E\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u52A0\u8F7D\u63D2\u4EF6\u540E\u91CD\u8BD5\u3002", settingsSave: "\u4FDD\u5B58", settingsSaving: "\u6B63\u5728\u4FDD\u5B58\u2026", settingsSaved: "\u5DF2\u4FDD\u5B58", settingsFailed: "\u4FDD\u5B58\u5931\u8D25\uFF0C\u4FEE\u6539\u4ECD\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5\u3002", settingsReadOnly: "\u6B64\u914D\u7F6E\u4E3A\u53EA\u8BFB\u3002" };
       return {
         inject: ["slots", "locale", "remote", "configForms"],
         async apply(ctx) {
           updatePreferences(globalThis.__DSH_PRETTY_PRINTING_CONFIG__);
+          let refreshCapabilities = async () => {
+          };
           try {
             const unmount = await ctx.remote.$mount(remoteContribution);
             ctx.effect(() => unmount, "pretty printing Remote");
-            formatFish = (request, signal) => ctx.remote.prettyPrinting.formatFish(request, signal);
-            formatPython = (request, signal) => ctx.remote.prettyPrinting.formatPython(request, signal);
-            let preferenceController = null;
-            const refreshPreferences = async () => {
-              preferenceController?.abort();
-              const controller = new AbortController();
-              preferenceController = controller;
-              try {
-                const value = await ctx.remote.prettyPrinting.preferences(controller.signal);
-                if (preferenceController === controller) updatePreferences(value);
-              } catch {
-              } finally {
-                if (preferenceController === controller) preferenceController = null;
-              }
-            };
-            ctx.effect(() => ctx.remote.$on("settings/document-updated", (ns3) => {
-              if (ns3 === "pretty-printing") void refreshPreferences();
-            }), "pretty printing preference updates");
-            ctx.effect(() => () => {
-              preferenceController?.abort();
-              formatFish = async () => null;
-              formatPython = async () => null;
-            }, "pretty printing preference lifetime");
-            await refreshPreferences();
+            ctx.inject(["remote.prettyPrinting"], (inner) => {
+              formatFish = (request, signal) => inner.remote.prettyPrinting.formatFish(request, signal);
+              formatPython = (request, signal) => inner.remote.prettyPrinting.formatPython(request, signal);
+              let capabilityController = null;
+              refreshCapabilities = async () => {
+                capabilityController?.abort();
+                const controller = new AbortController();
+                capabilityController = controller;
+                try {
+                  const value = await inner.remote.prettyPrinting.capabilities(controller.signal);
+                  if (capabilityController === controller) updateCapabilities(value);
+                } catch {
+                } finally {
+                  if (capabilityController === controller) capabilityController = null;
+                }
+              };
+              let preferenceController = null;
+              const refreshPreferences = async () => {
+                preferenceController?.abort();
+                const controller = new AbortController();
+                preferenceController = controller;
+                try {
+                  const value = await inner.remote.prettyPrinting.preferences(controller.signal);
+                  if (preferenceController === controller) updatePreferences(value);
+                } catch {
+                } finally {
+                  if (preferenceController === controller) preferenceController = null;
+                }
+              };
+              inner.effect(() => inner.remote.$on("settings/document-updated", (ns3) => {
+                if (ns3 === "pretty-printing") void refreshPreferences();
+              }), "pretty printing preference updates");
+              inner.effect(() => () => {
+                preferenceController?.abort();
+                capabilityController?.abort();
+                formatFish = async () => null;
+                formatPython = async () => null;
+                updateCapabilities(null);
+              }, "pretty printing preference lifetime");
+              void refreshPreferences();
+              void refreshCapabilities();
+            });
           } catch {
           }
           ctx.effect(() => {
@@ -50598,14 +50718,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           ctx.slots.inject("tool.call.toolview", () => ctx.slots.register({
             name: "tool.call.toolview",
             key: "bash",
-            locale: NS
+            locale: NS,
+            priority: -1
           }, BashRow));
           const configForm = ctx.configForms.get("pretty-printing");
           ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
             name: "plugins.bundle.config",
             key: "dsh-pretty-printing",
             locale: NS,
-            inject: () => ({ configForm })
+            inject: () => ({ configForm, refreshCapabilities })
           }, PrettyPrintingSettings));
         }
       };

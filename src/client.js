@@ -3,6 +3,7 @@ const { formatSegment } = require('./format.cjs')
 const { resolveSegmentLayout } = require('./segment-layout.cjs')
 const { segmentLayout } = require('./pipeline.cjs')
 const { normalizePreferences } = require('./preferences.cjs')
+const { normalizeCapabilities, effectiveEngine, effectiveEnabled, engineAvailable, hasAvailableEngine, pythonTool } = require('./capabilities.cjs')
 const { paletteStyle } = require('./palette.cjs')
 const remoteContribution = require('../lib/typert.remote-client.js').default
 
@@ -26,6 +27,17 @@ window.__ModuleLoader__.load({
     const updatePreferences = value => {
       preferences = normalizePreferences(value)
       for (const listener of preferenceListeners) listener()
+    }
+    let capabilities = null
+    const capabilityListeners = new Set()
+    const subscribeCapabilities = listener => {
+      capabilityListeners.add(listener)
+      return () => capabilityListeners.delete(listener)
+    }
+    const getCapabilities = () => capabilities
+    const updateCapabilities = value => {
+      capabilities = value === null ? null : normalizeCapabilities(value)
+      for (const listener of capabilityListeners) listener()
     }
 
     function firstLine(text) {
@@ -213,6 +225,7 @@ window.__ModuleLoader__.load({
       const [layoutMode, setLayoutMode] = React.useState('auto')
       const [cstLayout, setCstLayout] = React.useState(null)
       const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences)
+      const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
       const segments = React.useMemo(() => model.command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(model.command) : null, [model.command])
       React.useEffect(() => {
         setCstLayout(null)
@@ -221,13 +234,15 @@ window.__ModuleLoader__.load({
         const controller = new AbortController()
         Promise.all(segments.map(segment => {
           const setting = currentPreferences[segment.language]
+          const engine = effectiveEngine(segment.language, setting?.engine, currentCapabilities)
+          const printingEnabled = effectiveEnabled(segment.language, setting?.enabled !== false, currentCapabilities)
           return resolveSegmentLayout(segment,
-            model.running || setting?.enabled === false ? null : text => formatSegment(segment, formatFish, formatPython, controller.signal, setting?.engine),
+            model.running || !printingEnabled ? null : text => formatSegment(segment, formatFish, formatPython, controller.signal, engine),
             undefined,
-            setting?.enabled !== false)
+            printingEnabled)
         })).then(entries => { if (active) setCstLayout({ command: model.command, entries }) })
         return () => { active = false; controller.abort() }
-      }, [segments, model.command, model.running, currentPreferences])
+      }, [segments, model.command, model.running, currentPreferences, currentCapabilities])
       const activeCst = cstLayout?.command === model.command ? cstLayout : null
       const layoutGroups = React.useMemo(() => segments?.map((segment, index) =>
         segmentLayout(activeCst?.entries[index].segment ?? segment, activeCst?.entries[index].breaks, activeCst !== null)
@@ -290,15 +305,33 @@ window.__ModuleLoader__.load({
     }
     const LANGUAGE_LABELS = { bash: 'Bash', fish: 'Fish', powershell: 'PowerShell', javascript: 'JavaScript', python: 'Python' }
 
-    function PrettyPrintingSettings({ view, configForm, t }) {
+    function PrettyPrintingSettings({ view, configForm, refreshCapabilities, t }) {
       const [draft, setDraft] = React.useState(null)
       const [saveState, setSaveState] = React.useState('idle')
       const subscribe = React.useCallback(listener => configForm.subscribe(listener), [configForm])
       const getSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm])
       const state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+      const caps = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
       React.useEffect(() => {
         if (state?.status === 'ready') setDraft(normalizePreferences(state.value))
       }, [state?.status, state?.value])
+      React.useEffect(() => { void refreshCapabilities() }, [refreshCapabilities])
+      React.useEffect(() => {
+        if (caps === null) return
+        setDraft(current => {
+          if (current === null) return current
+          let next = current
+          if (!caps.fishIndent && next.fish.engine === 'fish-indent') {
+            next = { ...next, fish: { ...next.fish, engine: 'tree-sitter' } }
+          }
+          for (const language of Object.keys(LANGUAGE_ENGINES)) {
+            if (!hasAvailableEngine(language, caps) && next[language].enabled) {
+              next = { ...next, [language]: { ...next[language], enabled: false } }
+            }
+          }
+          return next
+        })
+      }, [caps])
       if (view === 'summary') return t('settingsSummary')
       if (state?.status !== 'ready' || draft === null) {
         return h('p', { className: 'dsh-sh-settings-message', role: 'status' },
@@ -310,6 +343,16 @@ window.__ModuleLoader__.load({
         setDraft(current => ({ ...current, [language]: { ...current[language], [field]: value } }))
         setSaveState('idle')
       }
+      const engineLabel = (language, engine) => {
+        if (language === 'python') {
+          const tool = pythonTool(caps)
+          return tool === null ? `ruff / black${t('engineUnavailable')}` : tool
+        }
+        return engineAvailable(language, engine, caps) ? engine : engine + t('engineUnavailable')
+      }
+      const helpKey = language => language === 'fish' && caps !== null && !caps.fishIndent ? 'settingsHelpFishMissing'
+        : language === 'python' && caps !== null && !caps.ruff && !caps.black ? 'settingsHelpPythonMissing'
+        : 'settingsHelp'
       const save = async event => {
         event.preventDefault()
         setSaveState('saving')
@@ -332,15 +375,16 @@ window.__ModuleLoader__.load({
           h('label', { className: 'dsh-sh-settings-toggle' },
             h('input', {
               type: 'checkbox', checked: draft[language].enabled,
+              disabled: !hasAvailableEngine(language, caps),
               onChange: event => update(language, 'enabled', event.currentTarget.checked),
             }), t('settingsEnabled')),
           h('label', { className: 'dsh-sh-settings-engine' },
             h('span', null, t('settingsEngine')),
             h('select', {
-              value: draft[language].engine,
+              value: effectiveEngine(language, draft[language].engine, caps),
               onChange: event => update(language, 'engine', event.currentTarget.value),
-            }, LANGUAGE_ENGINES[language].map(engine => h('option', { value: engine, key: engine }, engine)))),
-          h('p', { className: 'dsh-sh-settings-help' }, t('settingsHelp')))),
+            }, LANGUAGE_ENGINES[language].map(engine => h('option', { value: engine, key: engine, disabled: !engineAvailable(language, engine, caps) }, engineLabel(language, engine))))),
+          h('p', { className: 'dsh-sh-settings-help' }, t(helpKey(language))))),
         h('div', { className: 'dsh-sh-settings-footer' },
           h('button', { type: 'submit', disabled }, saving ? t('settingsSaving') : t('settingsSave')),
           h('span', { role: 'status', 'data-error': saveState === 'failed' || undefined },
@@ -470,41 +514,63 @@ window.__ModuleLoader__.load({
 @media(prefers-reduced-motion:reduce){.dsh-sh-row[data-state=preparing] .dsh-sh-title,.dsh-sh-row[data-state=running] .dsh-sh-title{animation:none}}
 `
 
-    const en = { title: 'Bash', formatCommand: 'Format command', originalLayout: 'Original layout', running: 'Running', failed: 'Failed', stopped: 'Stopped', preparing: 'Preparing', input: 'Input', output: 'Output', inspect: 'Inspect', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed — select the text manually', noOutput: 'No output', command: 'Shell command', exitCode: 'Exit {code}', signal: 'Signal {signal}', noExitCode: 'No exit code', done: 'Done', background: 'Started in background', settingsSummary: 'Choose formatting behavior for each language', settingsDescription: 'Formatting changes only the display. Copy always preserves the original command.', settingsEnabled: 'Enable pretty printing', settingsEngine: 'Formatter', settingsHelp: 'When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.', settingsLoading: 'Loading settings…', settingsUnavailable: 'Settings are unavailable. Reload the plugin and try again.', settingsSave: 'Save', settingsSaving: 'Saving…', settingsSaved: 'Saved', settingsFailed: 'Save failed. Your changes remain here for you to retry.', settingsReadOnly: 'This profile is read-only.' }
-    const zh = { title: '运行命令', formatCommand: '格式化命令', originalLayout: '原始布局', running: '运行中', failed: '失败', stopped: '已停止', preparing: '准备中', input: '输入', output: '输出', inspect: '检查', copy: '复制', copied: '已复制', copyFailed: '复制失败，请手动选择文本', noOutput: '无输出', command: 'Shell 指令', exitCode: '退出码 {code}', signal: '信号 {signal}', noExitCode: '无退出码', done: '完成', background: '已在后台启动', settingsSummary: '分别设置每种语言的美化打印方式', settingsDescription: '格式化仅改变显示，复制始终保留原始命令。', settingsEnabled: '启用美化打印', settingsEngine: '格式化工具', settingsHelp: '关闭后保留语义高亮并使用原始布局。Tree-sitter 仅做结构化布局，不调用专用格式化工具。', settingsLoading: '正在加载设置…', settingsUnavailable: '设置不可用，请重新加载插件后重试。', settingsSave: '保存', settingsSaving: '正在保存…', settingsSaved: '已保存', settingsFailed: '保存失败，修改仍保留，可重试。', settingsReadOnly: '此配置为只读。' }
+    const en = { title: 'Bash', formatCommand: 'Format command', originalLayout: 'Original layout', running: 'Running', failed: 'Failed', stopped: 'Stopped', preparing: 'Preparing', input: 'Input', output: 'Output', inspect: 'Inspect', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed — select the text manually', noOutput: 'No output', command: 'Shell command', exitCode: 'Exit {code}', signal: 'Signal {signal}', noExitCode: 'No exit code', done: 'Done', background: 'Started in background', settingsSummary: 'Choose formatting behavior for each language', settingsDescription: 'Formatting changes only the display. Copy always preserves the original command.', settingsEnabled: 'Enable pretty printing', settingsEngine: 'Formatter', settingsHelp: 'When disabled, semantic highlighting remains and the original layout is used. Tree-sitter uses structured layout without a dedicated formatter.', engineUnavailable: ' (not installed)', settingsHelpFishMissing: 'fish_indent is not installed on this Host; Fish falls back to Tree-sitter structured layout.', settingsHelpPythonMissing: 'Formatting needs ruff or black on the Host; neither is installed, so pretty printing is off by default and Python keeps highlighting only.', settingsLoading: 'Loading settings…', settingsUnavailable: 'Settings are unavailable. Reload the plugin and try again.', settingsSave: 'Save', settingsSaving: 'Saving…', settingsSaved: 'Saved', settingsFailed: 'Save failed. Your changes remain here for you to retry.', settingsReadOnly: 'This profile is read-only.' }
+    const zh = { title: '运行命令', formatCommand: '格式化命令', originalLayout: '原始布局', running: '运行中', failed: '失败', stopped: '已停止', preparing: '准备中', input: '输入', output: '输出', inspect: '检查', copy: '复制', copied: '已复制', copyFailed: '复制失败，请手动选择文本', noOutput: '无输出', command: 'Shell 指令', exitCode: '退出码 {code}', signal: '信号 {signal}', noExitCode: '无退出码', done: '完成', background: '已在后台启动', settingsSummary: '分别设置每种语言的美化打印方式', settingsDescription: '格式化仅改变显示，复制始终保留原始命令。', settingsEnabled: '启用美化打印', settingsEngine: '格式化工具', settingsHelp: '关闭后保留语义高亮并使用原始布局。Tree-sitter 仅做结构化布局，不调用专用格式化工具。', engineUnavailable: '（未安装）', settingsHelpFishMissing: '本机未安装 fish_indent，Fish 回退到 Tree-sitter 结构化布局。', settingsHelpPythonMissing: '格式化需要本机安装 ruff 或 black；当前均未安装，默认禁用美化打印，Python 仅保留高亮。', settingsLoading: '正在加载设置…', settingsUnavailable: '设置不可用，请重新加载插件后重试。', settingsSave: '保存', settingsSaving: '正在保存…', settingsSaved: '已保存', settingsFailed: '保存失败，修改仍保留，可重试。', settingsReadOnly: '此配置为只读。' }
 
     return {
       inject: ['slots', 'locale', 'remote', 'configForms'],
       async apply(ctx) {
         updatePreferences(globalThis.__DSH_PRETTY_PRINTING_CONFIG__)
+        let refreshCapabilities = async () => {}
         try {
           const unmount = await ctx.remote.$mount(remoteContribution)
           ctx.effect(() => unmount, 'pretty printing Remote')
-          formatFish = (request, signal) => ctx.remote.prettyPrinting.formatFish(request, signal)
-          formatPython = (request, signal) => ctx.remote.prettyPrinting.formatPython(request, signal)
-          let preferenceController = null
-          const refreshPreferences = async () => {
-            preferenceController?.abort()
-            const controller = new AbortController()
-            preferenceController = controller
-            try {
-              const value = await ctx.remote.prettyPrinting.preferences(controller.signal)
-              if (preferenceController === controller) updatePreferences(value)
-            } catch {
-              // Keep the last valid snapshot when the Host is reconnecting or unloading.
-            } finally {
-              if (preferenceController === controller) preferenceController = null
+          // $mount provides the namespace service; only a scoped inject may wait for it,
+          // never the top-level inject (that would deadlock before apply runs).
+          ctx.inject(['remote.prettyPrinting'], inner => {
+            formatFish = (request, signal) => inner.remote.prettyPrinting.formatFish(request, signal)
+            formatPython = (request, signal) => inner.remote.prettyPrinting.formatPython(request, signal)
+            let capabilityController = null
+            refreshCapabilities = async () => {
+              capabilityController?.abort()
+              const controller = new AbortController()
+              capabilityController = controller
+              try {
+                const value = await inner.remote.prettyPrinting.capabilities(controller.signal)
+                if (capabilityController === controller) updateCapabilities(value)
+              } catch {
+                // Keep the last snapshot; an unknown Host leaves configured engines untouched.
+              } finally {
+                if (capabilityController === controller) capabilityController = null
+              }
             }
-          }
-          ctx.effect(() => ctx.remote.$on('settings/document-updated', ns => {
-            if (ns === 'pretty-printing') void refreshPreferences()
-          }), 'pretty printing preference updates')
-          ctx.effect(() => () => {
-            preferenceController?.abort()
-            formatFish = async () => null
-            formatPython = async () => null
-          }, 'pretty printing preference lifetime')
-          await refreshPreferences()
+            let preferenceController = null
+            const refreshPreferences = async () => {
+              preferenceController?.abort()
+              const controller = new AbortController()
+              preferenceController = controller
+              try {
+                const value = await inner.remote.prettyPrinting.preferences(controller.signal)
+                if (preferenceController === controller) updatePreferences(value)
+              } catch {
+                // Keep the last valid snapshot when the Host is reconnecting or unloading.
+              } finally {
+                if (preferenceController === controller) preferenceController = null
+              }
+            }
+            inner.effect(() => inner.remote.$on('settings/document-updated', ns => {
+              if (ns === 'pretty-printing') void refreshPreferences()
+            }), 'pretty printing preference updates')
+            inner.effect(() => () => {
+              preferenceController?.abort()
+              capabilityController?.abort()
+              formatFish = async () => null
+              formatPython = async () => null
+              updateCapabilities(null)
+            }, 'pretty printing preference lifetime')
+            void refreshPreferences()
+            void refreshCapabilities()
+          })
         } catch {
           // The UI remains available with CST fallback when the Host contract is not mounted.
         }
@@ -514,12 +580,12 @@ window.__ModuleLoader__.load({
           return () => { removeEnglish(); removeChinese() }
         }, 'pretty printing locales')
         ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
-          name: 'tool.call.toolview', key: 'bash', locale: NS,
+          name: 'tool.call.toolview', key: 'bash', locale: NS, priority: -1,
         }, BashRow))
         const configForm = ctx.configForms.get('pretty-printing')
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
           name: 'plugins.bundle.config', key: 'dsh-pretty-printing', locale: NS,
-          inject: () => ({ configForm }),
+          inject: () => ({ configForm, refreshCapabilities }),
         }, PrettyPrintingSettings))
       },
     }

@@ -3,9 +3,9 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
 import fishFormatterModule from './fish-format.cjs'
 import pythonFormatterModule from './python-format.cjs'
-import type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts'
+import type { FishFormatRequest, FishFormatResult, PrettyPrintingCapabilities, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts'
 
-export type { FishFormatRequest, FishFormatResult, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts'
+export type { FishFormatRequest, FishFormatResult, PrettyPrintingCapabilities, PrettyPrintingConfig, PythonFormatRequest, PythonFormatResult } from './contracts.ts'
 const { createFishFormatter } = fishFormatterModule
 const { createPythonFormatter } = pythonFormatterModule
 
@@ -69,10 +69,12 @@ export default class PrettyPrintingService extends TypertRemoteService {
   })
   private formatFishSource: ReturnType<typeof createFishFormatter>
   private formatPythonSource: ReturnType<typeof createPythonFormatter>
+  private resolveExecutable: (command: string, signal?: AbortSignal) => Promise<string>
 
   constructor(ctx: Context, private readonly config: RuntimeConfig) {
     super(ctx, 'prettyPrinting')
     const host = ctx as any
+    this.resolveExecutable = (command, signal) => host.subprocess.resolveExecutable(command, undefined, signal)
     host.on('webserver/index-inject', (table: unknown[]) => {
       table.push({ kind: 'global', name: '__DSH_PRETTY_PRINTING_CONFIG__', value: preferenceSnapshot(config) })
     })
@@ -92,6 +94,20 @@ export default class PrettyPrintingService extends TypertRemoteService {
   preferences(signal: AbortSignal): PrettyPrintingConfig {
     void signal
     return preferenceSnapshot(this.config)
+  }
+
+  @Remote('capabilities')
+  async capabilities(signal: AbortSignal): Promise<PrettyPrintingCapabilities> {
+    const probe = async (command: string): Promise<boolean> => {
+      try {
+        await this.resolveExecutable(command, signal)
+        return true
+      } catch {
+        return false
+      }
+    }
+    const [fishIndent, ruff, black] = await Promise.all([probe('fish_indent'), probe('ruff'), probe('black')])
+    return { fishIndent, ruff, black }
   }
 
   @Remote('formatFish')

@@ -20,6 +20,11 @@ export interface PrettyPrintingConfig {
         engine: 'ruff';
     };
 }
+export interface PrettyPrintingCapabilities {
+    fishIndent: boolean;
+    ruff: boolean;
+    black: boolean;
+}
 export interface FishFormatRequest {
     text: string;
 }

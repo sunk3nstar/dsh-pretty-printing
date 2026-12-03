@@ -13,7 +13,7 @@ This bundle replaces the Bash tool view in the DeepSeek Harness Web GUI with a s
 
 ## Settings
 
-Open **Plugins → Pretty Printing** for independent Bash, Fish, PowerShell, JavaScript, and Python sections directly on the bundle page. Each language can disable display formatting while retaining syntax highlighting. Shell languages can also select their full formatter versus Tree-sitter-only CST layout; JavaScript and Python offer their formatter only. Defaults use `sh-syntax`, `fish-indent`, Prettier, Prettier, and `ruff` respectively. Configuration is validated and persisted by the Host. Saving sends a new preference snapshot to the Client, so expanded cards recalculate their display layout without a page refresh; copying still returns the original command.
+Open **Plugins → Pretty Printing** for independent Bash, Fish, PowerShell, JavaScript, and Python sections directly on the bundle page. Each language can disable display formatting while retaining syntax highlighting. Shell languages can also select their full formatter versus Tree-sitter-only CST layout; JavaScript and Python offer their formatter only. Defaults use `sh-syntax`, `fish-indent`, Prettier, Prettier, and `ruff` respectively. The page probes the Host for `fish_indent`, `ruff`, and `black`: unavailable formatters are marked not installed and cannot be selected, Fish defaults to Tree-sitter structured layout when `fish_indent` is missing, and the Python section names the tool actually resolved (or reports that neither is installed). A language with no available formatter or fallback — Python when neither ruff nor black is installed — defaults to disabled pretty printing, and its enable toggle stays locked until a tool is installed. Configuration is validated and persisted by the Host. Saving sends a new preference snapshot to the Client, so expanded cards recalculate their display layout without a page refresh; copying still returns the original command.
 
 ## Optional Fish Host formatter
 
@@ -34,3 +34,7 @@ Shell roles use the `shell-*` keys. Other keys style embedded-language tokens. M
 Language detection is intentionally conservative: it uses the interpreter on the heredoc opening line or a conventional delimiter such as `PY`, `JS`, and `JSON`. Unknown heredocs stay Shell-colored. This is presentation-only and never changes command execution or reads interactive Shell configuration.
 
 Commands over 200,000 characters are rendered as plain text to avoid expensive tokenization.
+
+## Applying changes
+
+Client and palette changes reach the GUI after `npm run build` and a local-bundle reinstall, followed by a page refresh. Changes to the Host remote contract (new or changed remote methods) additionally require restarting the DSH process: the typert loader imports each package's host manifest once per process and never re-imports it, so reinstalling alone leaves new methods unregistered and their client calls fall back silently.

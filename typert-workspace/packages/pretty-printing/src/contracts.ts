@@ -6,6 +6,12 @@ export interface PrettyPrintingConfig {
   python: { enabled: boolean; engine: 'ruff' }
 }
 
+export interface PrettyPrintingCapabilities {
+  fishIndent: boolean
+  ruff: boolean
+  black: boolean
+}
+
 export interface FishFormatRequest {
   text: string
 }

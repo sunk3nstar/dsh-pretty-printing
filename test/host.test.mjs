@@ -52,7 +52,7 @@ const DEFAULT_CONFIG = {
 
 test('Host Remote markers and volatile config sections cover every language', () => {
   const service = new Service(serviceContext(), DEFAULT_CONFIG)
-  assert.deepEqual(remoteMethods(service).map(method => method.method), ['preferences', 'formatFish', 'formatPython'])
+  assert.deepEqual(remoteMethods(service).map(method => method.method), ['preferences', 'capabilities', 'formatFish', 'formatPython'])
   assert.deepEqual(Object.values(Service.Config.dict).map(section => section.meta.volatile), [true, true, true, true, true])
   const configured = Service.Config({ powershell: { enabled: false, engine: 'tree-sitter' }, python: { enabled: false } })
   assert.equal(configured.bash.get().enabled, true)
@@ -67,6 +67,24 @@ test('Host Remote markers and volatile config sections cover every language', ()
     javascript: { enabled: true, engine: 'prettier' },
     python: { enabled: false, engine: 'ruff' },
   })
+})
+
+test('capabilities probe reports which host formatters are installed', async () => {
+  const service = new Service(serviceContext(), DEFAULT_CONFIG)
+  assert.deepEqual(await service.capabilities(), { fishIndent: true, ruff: true, black: true })
+  const ctx = new Context()
+  ctx.provide('subprocess')
+  ctx.provide('workingDirectory')
+  ctx.set('subprocess', {
+    resolveExecutable: async name => {
+      if (name === 'fish_indent' || name === 'ruff') throw new Error('missing')
+      return `/usr/bin/${name}`
+    },
+    spawn: spawnForTest,
+  })
+  ctx.set('workingDirectory', { defaultDirectory: process.cwd() })
+  const partial = new Service(ctx, DEFAULT_CONFIG)
+  assert.deepEqual(await partial.capabilities(), { fishIndent: false, ruff: false, black: true })
 })
 
 test('real fish_indent formats without executing source', { skip: !existsSync('/usr/bin/fish_indent') }, async () => {

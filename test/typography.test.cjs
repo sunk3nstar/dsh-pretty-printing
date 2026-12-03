@@ -35,6 +35,20 @@ test('settings cover embedded JavaScript and Python with their formatter engines
   assert.ok(source.includes("javascript: 'JavaScript'"))
 })
 
+test('settings mark unavailable host formatters and fall fish back to tree-sitter', () => {
+  assert.ok(source.includes("engineUnavailable: '（未安装）'"))
+  assert.ok(source.includes('settingsHelpFishMissing'))
+  assert.ok(source.includes('effectiveEngine(language, draft[language].engine, caps)'))
+  assert.ok(source.includes('effectiveEnabled(segment.language'))
+  assert.ok(source.includes('disabled: !hasAvailableEngine(language, caps)'))
+})
+
+test('bash toolview shadows the native registration and the remote namespace is scoped-injected', () => {
+  assert.ok(source.includes("ctx.inject(['remote.prettyPrinting']"))
+  assert.ok(source.includes("inject: ['slots', 'locale', 'remote', 'configForms']"))
+  assert.ok(source.includes('priority: -1'))
+})
+
 test('pipeline formatting is display-only and retains an original-layout control', () => {
   assert.ok(source.includes('navigator.clipboard.writeText(model.command)'))
   assert.ok(source.includes("setLayoutMode(formatted ? 'original' : 'formatted')"))

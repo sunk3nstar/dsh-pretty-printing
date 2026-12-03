@@ -3,6 +3,12 @@ import { z } from 'zod'
 
 import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-info'
 
+let dsh_pretty_printing_prettyPrinting_capabilities_result$schema$value
+const dsh_pretty_printing_prettyPrinting_capabilities_result$schema = () => (dsh_pretty_printing_prettyPrinting_capabilities_result$schema$value ??= z.object({
+  'fishIndent': z.boolean(),
+  'ruff': z.boolean(),
+  'black': z.boolean(),
+}))
 let dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema$value
 const dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema = () => (dsh_pretty_printing_prettyPrinting_formatFish_parameter_0$schema$value ??= z.object({
   'text': z.string(),
@@ -72,6 +78,20 @@ const dsh_pretty_printing_prettyPrinting_formatPython_parameter_0_strict$schema 
 const $remote = createTypertRemoteInfo({
   package: 'dsh-pretty-printing',
   methods: {
+    'prettyPrinting/capabilities': {
+      service: 'prettyPrinting',
+      invocation: { kind: 'direct' },
+      parameters: [
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: 'dsh-pretty-printing/contracts#PrettyPrintingCapabilities',
+        create: dsh_pretty_printing_prettyPrinting_capabilities_result$schema,
+        jsonSchema: {"type":"object","properties":{"fishIndent":{"type":"boolean"},"ruff":{"type":"boolean"},"black":{"type":"boolean"}},"required":["fishIndent","ruff","black"],"additionalProperties":true},
+      },
+      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":100,"column":9},
+    },
     'prettyPrinting/formatFish': {
       service: 'prettyPrinting',
       invocation: { kind: 'direct' },
@@ -100,7 +120,7 @@ const $remote = createTypertRemoteInfo({
         create: dsh_pretty_printing_prettyPrinting_formatFish_result$schema,
         jsonSchema: {"oneOf":[{"type":"object","properties":{"status":{"type":"string","const":"ok"},"text":{"type":"string"}},"required":["status","text"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"unavailable"}},"required":["status"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"invalid"},"reason":{"type":"string","enum":["input","syntax"]}},"required":["status","reason"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"failed"},"reason":{"type":"string","enum":["timeout","spawn","output-too-large","no-output"]}},"required":["status","reason"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":98,"column":9},
+      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":114,"column":9},
     },
     'prettyPrinting/formatPython': {
       service: 'prettyPrinting',
@@ -130,7 +150,7 @@ const $remote = createTypertRemoteInfo({
         create: dsh_pretty_printing_prettyPrinting_formatPython_result$schema,
         jsonSchema: {"oneOf":[{"type":"object","properties":{"status":{"type":"string","const":"ok"},"text":{"type":"string"}},"required":["status","text"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"unavailable"}},"required":["status"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"invalid"},"reason":{"type":"string","enum":["input","syntax"]}},"required":["status","reason"],"additionalProperties":true},{"type":"object","properties":{"status":{"type":"string","const":"failed"},"reason":{"type":"string","enum":["timeout","spawn","output-too-large","no-output"]}},"required":["status","reason"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":103,"column":9},
+      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":119,"column":9},
     },
     'prettyPrinting/preferences': {
       service: 'prettyPrinting',
@@ -144,7 +164,7 @@ const $remote = createTypertRemoteInfo({
         create: dsh_pretty_printing_prettyPrinting_preferences_result$schema,
         jsonSchema: {"type":"object","properties":{"bash":{"type":"object","properties":{"enabled":{"type":"boolean"},"engine":{"type":"string","enum":["sh-syntax","tree-sitter"]}},"required":["enabled","engine"],"additionalProperties":true},"fish":{"type":"object","properties":{"enabled":{"type":"boolean"},"engine":{"type":"string","enum":["tree-sitter","fish-indent"]}},"required":["enabled","engine"],"additionalProperties":true},"powershell":{"type":"object","properties":{"enabled":{"type":"boolean"},"engine":{"type":"string","enum":["tree-sitter","prettier"]}},"required":["enabled","engine"],"additionalProperties":true},"javascript":{"type":"object","properties":{"enabled":{"type":"boolean"},"engine":{"type":"string","const":"prettier"}},"required":["enabled","engine"],"additionalProperties":true},"python":{"type":"object","properties":{"enabled":{"type":"boolean"},"engine":{"type":"string","const":"ruff"}},"required":["enabled","engine"],"additionalProperties":true}},"required":["bash","fish","powershell","javascript","python"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":92,"column":3},
+      sourceLocation: {"file":"packages/pretty-printing/src/host.ts","line":94,"column":3},
     },
   },
 }, z)
@@ -169,6 +189,11 @@ export const TYPERT = {
           },
           {
             "kind": "method",
+            "name": "capabilities",
+            "signature": "@Remote('capabilities') async capabilities(signal: AbortSignal): Promise<PrettyPrintingCapabilities>"
+          },
+          {
+            "kind": "method",
             "name": "formatFish",
             "signature": "@Remote('formatFish') async formatFish(request: FishFormatRequest, signal: AbortSignal): Promise<FishFormatResult>"
           },
@@ -186,6 +211,10 @@ export const TYPERT = {
           {
             "name": "FishFormatResult",
             "declaration": "export type FishFormatResult = { status: 'ok'; text: string; } | { status: 'unavailable'; } | { status: 'invalid'; reason: 'input' | 'syntax'; } | { status: 'failed'; reason: 'timeout' | 'spawn' | 'output-too-large' | 'no-output'; };"
+          },
+          {
+            "name": "PrettyPrintingCapabilities",
+            "declaration": "export interface PrettyPrintingCapabilities {\n    fishIndent: boolean;\n    ruff: boolean;\n    black: boolean;\n}"
           },
           {
             "name": "PrettyPrintingConfig",
