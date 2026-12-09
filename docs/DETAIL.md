@@ -1,15 +1,25 @@
 # Pretty Printing
 
-This bundle replaces the Bash tool view in the DeepSeek Harness Web GUI with a syntax-highlighted command card.
+This bundle replaces the Bash tool view in the DeepSeek Harness Web GUI with a syntax-highlighted command card, and brings the same display-only treatment to the command detail inside tool approval cards.
 
 - Assigns distinct semantic roles to Shell commands, nested subcommands, options, paths, variables, assignments, redirections, operators, strings, comments, and numbers. Unknown arguments remain plain instead of receiving invented semantics.
 - Highlights recognized heredoc bodies independently as Python, JavaScript, TypeScript, Ruby, Perl, PHP, Lua, Fish, PowerShell, JSON, SQL, HTML, CSS, or Shell.
 - Recognizes quoted `python -c`, `node -e`, `ruby -e`, `perl -e`, `php -r`, `lua -e`, `fish -c`, and `pwsh`/`powershell -Command` script bodies. PowerShell cmdlet names, named parameters, comparison operators, and scoped or braced variables receive separate syntax roles.
 - Preserves the original command for copying, including an unterminated heredoc while arguments are still being prepared.
-- Uses dedicated formatters on completed, expanded commands: `sh-syntax` for Bash and Prettier with `prettier-plugin-powershell` for PowerShell. Inline JavaScript uses in-browser Prettier with the babel parser. Fish optionally uses the Host's `fish_indent`; Python optionally uses the Host's `ruff` with a `black` fallback. Formatter output is retokenized and laid out through embedded Tree-sitter WASM grammars. The conservative CST/scanner layout remains available when a formatter is missing, incomplete, or fails.
+- Uses dedicated formatters on completed, expanded commands and on pending approval cards: `sh-syntax` for Bash and Prettier with `prettier-plugin-powershell` for PowerShell. Inline JavaScript uses in-browser Prettier with the babel parser. Fish optionally uses the Host's `fish_indent`; Python optionally uses the Host's `ruff` with a `black` fallback. Formatter output is retokenized and laid out through embedded Tree-sitter WASM grammars. The conservative CST/scanner layout remains available when a formatter is missing, incomplete, or fails.
 - Formats top-level pipelines, `&&`/`||` condition chains, and semicolon-separated statements into indented display lines without altering the copied command. Pipelines nested in a condition stage receive one additional indent; semicolons reset to the base indent. A layout button switches between formatted and original views. Quotes, comments, substitutions, groups, compound statements, and PowerShell script blocks remain structurally intact. Each parser initializes independently with retry on failure.
 - Retains command output, working directory, exit status, inspection, and keyboard expansion.
 - Keeps the native tool card title (`Bash` / `运行命令`). Language detection only styles embedded segments and never relabels the card.
+
+## Approval cards
+
+The command detail inside a tool approval card — the composer prompt shown before a tool runs — receives the same display-only treatment:
+
+- Only `bash` commands enter the highlighting and formatting pipeline. `terminal_send` text and any other tool's command detail stay raw text, exactly like the native renderer; a tool without a command detail keeps showing nothing.
+- The same per-language preferences apply automatically, with no new settings: an enabled, available formatter formats the command asynchronously — highlighting appears first, the formatted layout upgrades in place, and a missing or failing formatter falls back to the conservative CST layout. Disabling pretty printing keeps semantic highlighting with the original layout, just like the tool card. The 200,000-character plain-text limit and the 100-character auto-format minimum are inherited.
+- A **Copy original** button always copies the original command, even when the display is formatted. Allow/Reject decisions and their keyboard shortcuts are untouched; the Host still executes the original arguments.
+- Multi-line commands keep their line breaks (`white-space: pre-wrap`), fixing the native collapse of newlines in the approval detail.
+- Command text keeps the monospace code family but follows the approval card's body-text size (13px / 20px line height) instead of the tool card's compact code size, so the detail sits evenly with the surrounding prompt text.
 
 ## Settings
 
@@ -17,13 +27,13 @@ Open **Plugins → Pretty Printing** for independent Bash, Fish, PowerShell, Jav
 
 ## Optional Fish Host formatter
 
-The Host resolves `fish_indent` through DSH's subprocess provider and invokes the executable directly, never through a Shell. Source text is passed over stdin; stdout and stderr are bounded, and formatting aborts after one second. The source command is never executed and no PTY or interactive configuration is used. Missing Fish, invalid syntax, timeouts, and oversized output return an explicit fallback status. Only completed, expanded cards invoke this backend.
+The Host resolves `fish_indent` through DSH's subprocess provider and invokes the executable directly, never through a Shell. Source text is passed over stdin; stdout and stderr are bounded, and formatting aborts after one second. The source command is never executed and no PTY or interactive configuration is used. Missing Fish, invalid syntax, timeouts, and oversized output return an explicit fallback status. Completed, expanded cards and pending approval cards invoke this backend.
 
 PowerShell formatting preserves keyword casing and disables alias rewriting, quote conversion, hashtable sorting, and other semantic rewrites. Bash formatting disables simplification and minification. JavaScript formatting uses Prettier's default style; Python formatting follows the resolved tool's style. All of it is display-only.
 
 ## Optional Python Host formatter
 
-The Host resolves `ruff` first and falls back to `black`, invoking the executable directly, never through a Shell. Source text is passed over stdin (`ruff format --no-cache -` / `black --quiet -`); stdout and stderr are bounded, and formatting aborts after two seconds to cover Black's interpreter startup. The source command is never executed. Missing tools, invalid syntax, timeouts, and oversized output return an explicit fallback status, leaving the segment highlighted but unformatted. Only completed, expanded cards invoke this backend.
+The Host resolves `ruff` first and falls back to `black`, invoking the executable directly, never through a Shell. Source text is passed over stdin (`ruff format --no-cache -` / `black --quiet -`); stdout and stderr are bounded, and formatting aborts after two seconds to cover Black's interpreter startup. The source command is never executed. Missing tools, invalid syntax, timeouts, and oversized output return an explicit fallback status, leaving the segment highlighted but unformatted. Completed, expanded cards and pending approval cards invoke this backend.
 
 ## Palette
 
