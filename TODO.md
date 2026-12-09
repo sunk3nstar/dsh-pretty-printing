@@ -4,13 +4,8 @@
 
 ## 待办池
 
-- 将Pretty Printing扩展到Approval Card上
 - 项目的 README 暂时不写，更稳定之后再说
 
 ## 已完成
 
-- 在 AGENTS.md 增加约定：提交用 Conventional Commits，版本号用 SemVer
-- 将“shell”标记还原到原生的“执行命令”标记
-- 增加对于shell命令内联的NODE和PY块的格式化
-- 配置界面中正确显示各支持语言的本机实际支持程度：例如，若本机无fish-indent，fish的默认状态应该是tree-sitter。
-- 没有任何回退选项可用的语言（如未装 ruff/black 的 Python），默认状态应为禁用美化打印
+- 将 Pretty Printing 扩展到 Approval Card：以 priority:-1 注册 `conversation.approval.detail` shadow 原生渲染；仅 `bash.command` 走现有美化管线，自动应用按语言偏好（formatter 可用则异步自动格式化，覆盖 running 跳过规则；禁用态保留高亮，与工具卡片一致）；`terminal_send` 与其他工具保持原生兜底；新增「复制原文」按钮，补 `white-space: pre-wrap`；不新增设置项；修复调色板作用域覆盖审批表面、命令字号对齐审批正文轴（13px/20px）；完成含测试与 DETAIL.md/locale 同步
