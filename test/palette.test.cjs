@@ -16,6 +16,10 @@ test('palette style exposes one independent CSS variable per role', () => {
   assert.ok(css.includes(palette['shell-command']))
 })
 
+test('palette variables cover both the tool card and the approval detail surface', () => {
+  assert.ok(paletteStyle().startsWith('.dsh-sh-card,.dsh-sh-approval{'))
+})
+
 test('invalid palettes fail at build/test time instead of losing a role silently', () => {
   assert.throws(() => paletteStyle({ ...palette, 'shell-path': '' }), /shell-path/)
 })

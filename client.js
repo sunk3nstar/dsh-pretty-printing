@@ -29371,9 +29371,38 @@ ${JSON.stringify(symbolNames, null, 2)}`);
           if (typeof values[role] !== "string" || values[role].trim() === "") throw new Error(`palette: missing color for ${role}`);
           return `--dsh-sh-palette-${role}:${values[role]}`;
         });
-        return `.dsh-sh-card{${declarations.join(";")}}`;
+        return `.dsh-sh-card,.dsh-sh-approval{${declarations.join(";")}}`;
       }
       module2.exports = { palette, paletteStyle: paletteStyle2, REQUIRED_ROLES };
+    }
+  });
+
+  // src/approval.cjs
+  var require_approval = __commonJS2({
+    "src/approval.cjs"(exports2, module2) {
+      "use strict";
+      function approvalRoot2(snapshot, callId) {
+        for (const node2 of snapshot.nodes.values()) {
+          const root = node2.kind === "tool-call" ? node2.data?.root : void 0;
+          if (root !== void 0 && root.callId === callId && !("kind" in root) && root.phase === "start") return root;
+        }
+        return void 0;
+      }
+      function approvalCommandOf2(call) {
+        if (call == null) return null;
+        try {
+          const args2 = JSON.parse(call.argsRaw);
+          const command = call.name === "terminal_send" ? args2.text : args2.command;
+          return typeof command === "string" && command.length > 0 ? { name: call.name, command } : null;
+        } catch {
+          return null;
+        }
+      }
+      function approvalDisplay2(parsed) {
+        if (parsed === null) return "none";
+        return parsed.name === "bash" ? "pipeline" : "raw";
+      }
+      module2.exports = { approvalRoot: approvalRoot2, approvalCommandOf: approvalCommandOf2, approvalDisplay: approvalDisplay2 };
     }
   });
 
@@ -50114,6 +50143,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
   var { normalizePreferences } = require_preferences();
   var { normalizeCapabilities, effectiveEngine, effectiveEnabled, engineAvailable, hasAvailableEngine, pythonTool } = require_capabilities();
   var { paletteStyle } = require_palette2();
+  var { approvalRoot, approvalCommandOf, approvalDisplay } = require_approval();
   var remoteContribution = (init_typert_remote_client(), __toCommonJS2(typert_remote_client_exports)).default;
   window.__ModuleLoader__.load({
     id: "dsh-pretty-printing",
@@ -50339,7 +50369,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         const hasLayout = layoutGroups?.some((lines, index) => lines.length > 1 || activeCst?.entries[index].formatterApplied === true) ?? false;
         return { layoutGroups, formattedSegments, hasLayout };
       }
-      function useCopyCommand(model, t) {
+      function useCopyCommand(model, t, idleKey = "copy") {
         const [copyState, setCopyState] = React.useState("idle");
         const timer = React.useRef(null);
         React.useEffect(() => () => {
@@ -50362,7 +50392,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             showCopyState("failed");
           }
         };
-        const copyLabel = copyState === "copied" ? t("copied") : copyState === "failed" ? t("copyFailed") : t("copy");
+        const copyLabel = copyState === "copied" ? t("copied") : copyState === "failed" ? t("copyFailed") : t(idleKey);
         return { copy, copyLabel, copyFailed: copyState === "failed" };
       }
       function TerminalCard({ model, t }) {
@@ -50609,6 +50639,43 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           )
         );
       }
+      function ApprovalDetail({ callId, useChat, t }) {
+        const name2 = useChat((snapshot) => approvalRoot(snapshot, callId)?.name ?? null);
+        const argsRaw = useChat((snapshot) => approvalRoot(snapshot, callId)?.argsRaw ?? null);
+        const parsed = React.useMemo(() => name2 === null ? null : approvalCommandOf({ name: name2, argsRaw }), [name2, argsRaw]);
+        const display = approvalDisplay(parsed);
+        const command = parsed?.command ?? "";
+        const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences);
+        const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities);
+        const segments = React.useMemo(() => display === "pipeline" && command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(command) : null, [display, command]);
+        const model = React.useMemo(() => ({ command, running: false }), [command]);
+        const { layoutGroups, formattedSegments, hasLayout } = useSegmentLayouts(model, segments, currentPreferences, currentCapabilities);
+        const formatted = hasLayout && command.length >= AUTO_FORMAT_MIN_CHARS;
+        const { copy, copyLabel, copyFailed } = useCopyCommand(model, t, "copyOriginal");
+        if (display === "none") return null;
+        if (display === "raw") return h(
+          "div",
+          { className: "dsh-sh-approval" },
+          h("style", null, paletteStyle() + CSS),
+          h("pre", { className: "dsh-sh-command" }, command)
+        );
+        return h(
+          "div",
+          { className: "dsh-sh-approval" },
+          h("style", null, paletteStyle() + CSS),
+          h(HighlightedCommand, { command, label: t("command"), segments: formatted ? formattedSegments : segments, layoutGroups, formatted }),
+          h(
+            "div",
+            { className: "dsh-sh-approval-actions" },
+            h(
+              "button",
+              { type: "button", className: "dsh-sh-copy", "data-failed": copyFailed || void 0, onClick: copy, "aria-label": copyLabel },
+              h(Icon, { path: ICONS.copy, size: 14 }),
+              copyLabel
+            )
+          )
+        );
+      }
       const CSS = `
 .dsh-sh-card{color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(24px + var(--dsh-content-font-delta,0px));min-width:0}
 .dsh-sh-row{display:flex;align-items:center;gap:7px;min-height:calc(24px + var(--dsh-content-font-delta,0px));padding:3px 6px;border-radius:6px;cursor:default;min-width:0}
@@ -50624,7 +50691,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 .dsh-sh-exit{display:inline-flex;align-items:center;gap:5px;flex:none;padding:1px 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;color:var(--dsw-alias-label-secondary);font-size:11px}
 .dsh-sh-exit-dot{width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-state-error-primary)}
 .dsh-sh-body{position:relative;margin:4px 0 8px 25px;max-width:calc(100% - 25px)}
-.dsh-sh-terminal,.dsh-sh-generic{--dsh-sh-code-family:var(--ds-font-family-code,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,monospace);--dsh-sh-code-size:var(--dsw-font-markdown-code-block-small-font-size,var(--dsh-code-font-size,11px));--dsh-sh-code-line-height:var(--dsw-font-markdown-code-block-small-line-height,calc(16px + var(--dsh-code-font-delta,0px)));border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-markdown-code-block);overflow:hidden}
+.dsh-sh-terminal,.dsh-sh-generic,.dsh-sh-approval{--dsh-sh-code-family:var(--ds-font-family-code,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,monospace);--dsh-sh-code-size:var(--dsw-font-markdown-code-block-small-font-size,var(--dsh-code-font-size,11px));--dsh-sh-code-line-height:var(--dsw-font-markdown-code-block-small-line-height,calc(16px + var(--dsh-code-font-delta,0px)))}
+.dsh-sh-terminal,.dsh-sh-generic{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-markdown-code-block);overflow:hidden}
+.dsh-sh-approval{min-width:0;--dsh-sh-code-size:var(--dsh-content-font-size-secondary,13px);--dsh-sh-code-line-height:calc(20px + var(--dsh-content-font-delta,0px))}
+.dsh-sh-approval-actions{display:flex;justify-content:flex-end;padding:2px 0 0}
 .dsh-sh-terminal-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:11px}
 .dsh-sh-cwd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .dsh-sh-terminal-actions{display:inline-flex;align-items:center;gap:4px;flex:none}
@@ -50696,6 +50766,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         copy: "Copy",
         copied: "Copied",
         copyFailed: "Copy failed \u2014 select the text manually",
+        copyOriginal: "Copy original",
         noOutput: "No output",
         command: "Shell command",
         exitCode: "Exit {code}",
@@ -50733,6 +50804,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         copy: "\u590D\u5236",
         copied: "\u5DF2\u590D\u5236",
         copyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u672C",
+        copyOriginal: "\u590D\u5236\u539F\u6587",
         noOutput: "\u65E0\u8F93\u51FA",
         command: "Shell \u6307\u4EE4",
         exitCode: "\u9000\u51FA\u7801 {code}",
@@ -50823,6 +50895,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             locale: NS,
             priority: -1
           }, BashRow));
+          ctx.slots.inject("conversation.approval.detail", () => ctx.slots.register({
+            name: "conversation.approval.detail",
+            locale: NS,
+            priority: -1
+          }, ApprovalDetail));
           const configForm = ctx.configForms.get("pretty-printing");
           ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
             name: "plugins.bundle.config",

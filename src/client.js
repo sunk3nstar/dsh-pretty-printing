@@ -5,6 +5,7 @@ const { segmentLayout } = require('./pipeline.cjs')
 const { normalizePreferences } = require('./preferences.cjs')
 const { normalizeCapabilities, effectiveEngine, effectiveEnabled, engineAvailable, hasAvailableEngine, pythonTool } = require('./capabilities.cjs')
 const { paletteStyle } = require('./palette.cjs')
+const { approvalRoot, approvalCommandOf, approvalDisplay } = require('./approval.cjs')
 const remoteContribution = require('../lib/typert.remote-client.js').default
 
 window.__ModuleLoader__.load({
@@ -253,7 +254,7 @@ window.__ModuleLoader__.load({
       return { layoutGroups, formattedSegments, hasLayout }
     }
 
-    function useCopyCommand(model, t) {
+    function useCopyCommand(model, t, idleKey = 'copy') {
       const [copyState, setCopyState] = React.useState('idle')
       const timer = React.useRef(null)
       React.useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current) }, [])
@@ -274,7 +275,7 @@ window.__ModuleLoader__.load({
           showCopyState('failed')
         }
       }
-      const copyLabel = copyState === 'copied' ? t('copied') : copyState === 'failed' ? t('copyFailed') : t('copy')
+      const copyLabel = copyState === 'copied' ? t('copied') : copyState === 'failed' ? t('copyFailed') : t(idleKey)
       return { copy, copyLabel, copyFailed: copyState === 'failed' }
     }
 
@@ -471,6 +472,33 @@ window.__ModuleLoader__.load({
           inspect !== undefined && h('button', { type: 'button', className: 'dsh-sh-inspect', onClick: inspect }, h(Icon, { path: ICONS.inspect, size: 14 }), t('inspect'))))
     }
 
+    function ApprovalDetail({ callId, useChat, t }) {
+      const name = useChat(snapshot => approvalRoot(snapshot, callId)?.name ?? null)
+      const argsRaw = useChat(snapshot => approvalRoot(snapshot, callId)?.argsRaw ?? null)
+      const parsed = React.useMemo(() => name === null ? null : approvalCommandOf({ name, argsRaw }), [name, argsRaw])
+      const display = approvalDisplay(parsed)
+      const command = parsed?.command ?? ''
+      const currentPreferences = React.useSyncExternalStore(subscribePreferences, getPreferences, getPreferences)
+      const currentCapabilities = React.useSyncExternalStore(subscribeCapabilities, getCapabilities, getCapabilities)
+      const segments = React.useMemo(() => display === 'pipeline' && command.length <= MAX_HIGHLIGHT_CHARS ? tokenizeCommand(command) : null, [display, command])
+      // The pending call sits in the 'start' phase, but approval cards auto-apply
+      // the language preferences: unlike the running tool card, formatters still run.
+      const model = React.useMemo(() => ({ command, running: false }), [command])
+      const { layoutGroups, formattedSegments, hasLayout } = useSegmentLayouts(model, segments, currentPreferences, currentCapabilities)
+      const formatted = hasLayout && command.length >= AUTO_FORMAT_MIN_CHARS
+      const { copy, copyLabel, copyFailed } = useCopyCommand(model, t, 'copyOriginal')
+      if (display === 'none') return null
+      if (display === 'raw') return h('div', { className: 'dsh-sh-approval' },
+        h('style', null, paletteStyle() + CSS),
+        h('pre', { className: 'dsh-sh-command' }, command))
+      return h('div', { className: 'dsh-sh-approval' },
+        h('style', null, paletteStyle() + CSS),
+        h(HighlightedCommand, { command, label: t('command'), segments: formatted ? formattedSegments : segments, layoutGroups, formatted }),
+        h('div', { className: 'dsh-sh-approval-actions' },
+          h('button', { type: 'button', className: 'dsh-sh-copy', 'data-failed': copyFailed || undefined, onClick: copy, 'aria-label': copyLabel },
+            h(Icon, { path: ICONS.copy, size: 14 }), copyLabel)))
+    }
+
     const CSS = `
 .dsh-sh-card{color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(24px + var(--dsh-content-font-delta,0px));min-width:0}
 .dsh-sh-row{display:flex;align-items:center;gap:7px;min-height:calc(24px + var(--dsh-content-font-delta,0px));padding:3px 6px;border-radius:6px;cursor:default;min-width:0}
@@ -486,7 +514,10 @@ window.__ModuleLoader__.load({
 .dsh-sh-exit{display:inline-flex;align-items:center;gap:5px;flex:none;padding:1px 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;color:var(--dsw-alias-label-secondary);font-size:11px}
 .dsh-sh-exit-dot{width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-state-error-primary)}
 .dsh-sh-body{position:relative;margin:4px 0 8px 25px;max-width:calc(100% - 25px)}
-.dsh-sh-terminal,.dsh-sh-generic{--dsh-sh-code-family:var(--ds-font-family-code,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,monospace);--dsh-sh-code-size:var(--dsw-font-markdown-code-block-small-font-size,var(--dsh-code-font-size,11px));--dsh-sh-code-line-height:var(--dsw-font-markdown-code-block-small-line-height,calc(16px + var(--dsh-code-font-delta,0px)));border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-markdown-code-block);overflow:hidden}
+.dsh-sh-terminal,.dsh-sh-generic,.dsh-sh-approval{--dsh-sh-code-family:var(--ds-font-family-code,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,monospace);--dsh-sh-code-size:var(--dsw-font-markdown-code-block-small-font-size,var(--dsh-code-font-size,11px));--dsh-sh-code-line-height:var(--dsw-font-markdown-code-block-small-line-height,calc(16px + var(--dsh-code-font-delta,0px)))}
+.dsh-sh-terminal,.dsh-sh-generic{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-markdown-code-block);overflow:hidden}
+.dsh-sh-approval{min-width:0;--dsh-sh-code-size:var(--dsh-content-font-size-secondary,13px);--dsh-sh-code-line-height:calc(20px + var(--dsh-content-font-delta,0px))}
+.dsh-sh-approval-actions{display:flex;justify-content:flex-end;padding:2px 0 0}
 .dsh-sh-terminal-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:11px}
 .dsh-sh-cwd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .dsh-sh-terminal-actions{display:inline-flex;align-items:center;gap:4px;flex:none}
@@ -559,6 +590,7 @@ window.__ModuleLoader__.load({
       copy: 'Copy',
       copied: 'Copied',
       copyFailed: 'Copy failed — select the text manually',
+      copyOriginal: 'Copy original',
       noOutput: 'No output',
       command: 'Shell command',
       exitCode: 'Exit {code}',
@@ -596,6 +628,7 @@ window.__ModuleLoader__.load({
       copy: '复制',
       copied: '已复制',
       copyFailed: '复制失败，请手动选择文本',
+      copyOriginal: '复制原文',
       noOutput: '无输出',
       command: 'Shell 指令',
       exitCode: '退出码 {code}',
@@ -685,6 +718,9 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
           name: 'tool.call.toolview', key: 'bash', locale: NS, priority: -1,
         }, BashRow))
+        ctx.slots.inject('conversation.approval.detail', () => ctx.slots.register({
+          name: 'conversation.approval.detail', locale: NS, priority: -1,
+        }, ApprovalDetail))
         const configForm = ctx.configForms.get('pretty-printing')
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
           name: 'plugins.bundle.config', key: 'dsh-pretty-printing', locale: NS,

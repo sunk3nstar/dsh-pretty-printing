@@ -10,7 +10,7 @@ function paletteStyle(values = palette) {
     if (typeof values[role] !== 'string' || values[role].trim() === '') throw new Error(`palette: missing color for ${role}`)
     return `--dsh-sh-palette-${role}:${values[role]}`
   })
-  return `.dsh-sh-card{${declarations.join(';')}}`
+  return `.dsh-sh-card,.dsh-sh-approval{${declarations.join(';')}}`
 }
 
 module.exports = { palette, paletteStyle, REQUIRED_ROLES }
