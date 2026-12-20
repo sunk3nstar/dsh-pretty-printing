@@ -62,6 +62,16 @@ test('approval command text follows the approval body-text size, not the compact
   assert.ok(source.includes('.dsh-sh-approval{min-width:0;--dsh-sh-code-size:var(--dsh-content-font-size-secondary,13px);--dsh-sh-code-line-height:calc(20px + var(--dsh-content-font-delta,0px))}'))
 })
 
-test('client inject waits for the approval UI package', () => {
+test('client inject waits for the approval card and the Chat hook it consumes', () => {
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-approval'))
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-chat'))
+})
+
+test('approval support replaces only detail and never takes over decisions or the composer', () => {
+  assert.ok(!source.includes("name: 'conversation.approval.card'"))
+  assert.ok(!source.includes("name: 'conversation.composer'"))
+})
+
+test('non-Bash approval details use the native text rendering without a pre wrapper', () => {
+  assert.ok(source.includes("if (display === 'raw') return command"))
 })

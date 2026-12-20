@@ -4,6 +4,9 @@
   "private": true,
   "description": "Syntax-highlight and CST-format Shell tool commands and embedded scripts in DeepSeek Harness.",
   "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
   "exports": {
     ".": {
       "types": "./typert-workspace/packages/pretty-printing/src/host.ts",
@@ -49,7 +52,7 @@
     "test": "node --test test/*.test.cjs test/*.test.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-typert-protocol": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.1",
     "@deepseek-ai/schemastery": "^3.19.0",
     "@esdmr/tree-sitter-fish": "^3.7.1-2",
     "@lumis-sh/wasm-powershell": "^0.26.7",
@@ -61,7 +64,8 @@
     "web-tree-sitter": "^0.26.11"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-typert-generator": "^0.2.2-rc.5",
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-typert-generator": "0.3.0-rc.1",
     "esbuild": "^0.25.10",
     "typescript": "^6.0.3"
   },
@@ -77,7 +81,8 @@
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-plugin-manager",
         "@deepseek-ai/dsh-client-ui-tool",
-        "@deepseek-ai/dsh-client-ui-approval"
+        "@deepseek-ai/dsh-client-ui-approval",
+        "@deepseek-ai/dsh-client-ui-chat"
       ]
     }
   }
