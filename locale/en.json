@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Pretty Printing",
-    "description": "Semantic highlighting, CST layout, and optional full formatting for Bash, Fish, and PowerShell tool commands and embedded JavaScript/Python scripts, in tool cards and approval prompts, with original-command copying.",
+    "description": "Semantic highlighting, CST layout, and optional full formatting for Bash, Fish, and PowerShell tool commands and embedded JavaScript/Python scripts, in tool cards and approval prompts, with original-command copying. Plugin-manager approval titles show pretty-printed JSON arguments and wrapped natural language.",
     "detail": "docs/DETAIL.md"
   }
 }

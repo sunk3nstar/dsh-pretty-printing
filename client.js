@@ -29406,6 +29406,37 @@ ${JSON.stringify(symbolNames, null, 2)}`);
     }
   });
 
+  // src/approval-title.cjs
+  var require_approval_title = __commonJS2({
+    "src/approval-title.cjs"(exports2, module2) {
+      "use strict";
+      function formatApprovalJson(argsRaw) {
+        if (typeof argsRaw !== "string") return null;
+        try {
+          return JSON.stringify(JSON.parse(argsRaw), null, 2);
+        } catch {
+          return null;
+        }
+      }
+      function splitApprovalTitle2(title, argsRaw) {
+        if (typeof title !== "string" || typeof argsRaw !== "string") return null;
+        let args2;
+        try {
+          args2 = JSON.parse(argsRaw);
+        } catch {
+          return null;
+        }
+        const compact = JSON.stringify(args2);
+        const index = title.indexOf(compact);
+        if (index < 0) return null;
+        const prefix = title.slice(0, index).trimEnd();
+        const suffix = title.slice(index + compact.length).replace(/^\s*\.\s*/, "").trim();
+        return { prefix, json: JSON.stringify(args2, null, 2), suffix };
+      }
+      module2.exports = { formatApprovalJson, splitApprovalTitle: splitApprovalTitle2 };
+    }
+  });
+
   // node_modules/zod/v4/core/util.js
   var util_exports = {};
   __export2(util_exports, {
@@ -50144,6 +50175,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
   var { normalizeCapabilities, effectiveEngine, effectiveEnabled, engineAvailable, hasAvailableEngine, pythonTool } = require_capabilities();
   var { paletteStyle } = require_palette2();
   var { approvalRoot, approvalCommandOf, approvalDisplay } = require_approval();
+  var { splitApprovalTitle } = require_approval_title();
   var remoteContribution = (init_typert_remote_client(), __toCommonJS2(typert_remote_client_exports)).default;
   window.__ModuleLoader__.load({
     id: "dsh-pretty-printing",
@@ -50676,6 +50708,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           )
         );
       }
+      function PluginManagerApproval({ matched, useChat, renderFactorySlot, resolveReason, t }) {
+        const callId = matched.callId;
+        const argsRaw = useChat((snapshot) => callId === void 0 ? null : approvalRoot(snapshot, callId)?.argsRaw ?? null);
+        const reason = matched.displayReason === void 0 ? matched.reason : resolveReason(matched.displayReason);
+        const title = reason ?? t("escalation", { toolName: matched.toolName });
+        const parts2 = React.useMemo(() => splitApprovalTitle(title, argsRaw), [title, argsRaw]);
+        const titleNode = parts2 === null ? title : h(
+          "div",
+          { className: "dsh-sh-approval-title" },
+          parts2.prefix !== "" && h("div", { className: "dsh-sh-approval-lead" }, parts2.prefix),
+          h("pre", { className: "dsh-sh-approval-json" }, parts2.json),
+          parts2.suffix !== "" && h("div", { className: "dsh-sh-approval-note" }, parts2.suffix)
+        );
+        return renderFactorySlot("conversation.approval.card", {
+          requestKey: matched.key,
+          title: titleNode,
+          ...callId === void 0 ? {} : { callId },
+          canAnswer: () => matched.answerable,
+          onAllow: () => matched.answer("allowed-once"),
+          onReject: () => matched.answer("rejected")
+        });
+      }
       const CSS = `
 .dsh-sh-card{color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(24px + var(--dsh-content-font-delta,0px));min-width:0}
 .dsh-sh-row{display:flex;align-items:center;gap:7px;min-height:calc(24px + var(--dsh-content-font-delta,0px));padding:3px 6px;border-radius:6px;cursor:default;min-width:0}
@@ -50695,6 +50749,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 .dsh-sh-terminal,.dsh-sh-generic{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-markdown-code-block);overflow:hidden}
 .dsh-sh-approval{min-width:0;--dsh-sh-code-size:var(--dsh-content-font-size-secondary,13px);--dsh-sh-code-line-height:calc(20px + var(--dsh-content-font-delta,0px))}
 .dsh-sh-approval-actions{display:flex;justify-content:flex-end;padding:2px 0 0}
+.dsh-sh-approval-title{display:flex;flex-direction:column;gap:6px;min-width:0}
+.dsh-sh-approval-lead{white-space:pre-wrap;overflow-wrap:anywhere}
+.dsh-sh-approval-note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;font-weight:400;line-height:20px;color:var(--dsw-alias-label-secondary)}
+.dsh-sh-approval-json{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;font-family:var(--ds-font-family-code,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,monospace);font-size:12px;font-weight:400;line-height:18px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-markdown-code-block);border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:8px 10px}
 .dsh-sh-terminal-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:11px}
 .dsh-sh-cwd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .dsh-sh-terminal-actions{display:inline-flex;align-items:center;gap:4px;flex:none}
@@ -50900,6 +50958,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             locale: NS,
             priority: -1
           }, ApprovalDetail));
+          ctx.slots.inject("conversation.composer", () => ctx.slots.register({
+            name: "conversation.composer",
+            priority: 0,
+            select: ({ pendingInteraction }) => pendingInteraction?.kind === "approval" && pendingInteraction.toolName === "plugin_manager" ? pendingInteraction : null,
+            locale: "approval",
+            inject: () => ({ resolveReason: (reason) => ctx.locale.resolveText(reason) })
+          }, PluginManagerApproval));
           const configForm = ctx.configForms.get("pretty-printing");
           ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
             name: "plugins.bundle.config",

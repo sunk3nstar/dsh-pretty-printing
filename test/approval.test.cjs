@@ -65,3 +65,21 @@ test('approval command text follows the approval body-text size, not the compact
 test('client inject waits for the approval UI package', () => {
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-approval'))
 })
+
+test('plugin_manager approvals intercept the composer chain and beautify the native card title', () => {
+  assert.ok(source.includes("ctx.slots.inject('conversation.composer'"))
+  assert.ok(source.includes("name: 'conversation.composer', priority: 0"))
+  assert.ok(source.includes("pendingInteraction?.kind === 'approval' && pendingInteraction.toolName === 'plugin_manager'"))
+  assert.ok(source.includes("renderFactorySlot('conversation.approval.card'"))
+  assert.ok(source.includes('splitApprovalTitle(title, argsRaw)'))
+})
+
+test('plugin_manager approval title renders a formatted JSON block and wrapped prose', () => {
+  assert.ok(source.includes('.dsh-sh-approval-json{margin:0;white-space:pre-wrap'))
+  assert.ok(source.includes('.dsh-sh-approval-lead{white-space:pre-wrap;overflow-wrap:anywhere}'))
+  assert.ok(source.includes('.dsh-sh-approval-note{white-space:pre-wrap;overflow-wrap:anywhere'))
+})
+
+test('client inject waits for the conversation UI package', () => {
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'))
+})
