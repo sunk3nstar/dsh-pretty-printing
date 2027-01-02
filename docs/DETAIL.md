@@ -2,6 +2,8 @@
 
 This bundle replaces the Bash tool view in the DeepSeek Harness Web GUI with a syntax-highlighted command card, and brings the same display-only treatment to the command detail inside tool approval cards.
 
+Requires DeepSeek Harness `0.4.0-rc.2` or a compatible `0.4.x` release. For ordinary approvals the integration replaces only the command detail inside the native composer card; `plugin_manager` approvals additionally beautify the card title through the composer chain. The card, its decision actions, and its keyboard handling remain native.
+
 - Assigns distinct semantic roles to Shell commands, nested subcommands, options, paths, variables, assignments, redirections, operators, strings, comments, and numbers. Unknown arguments remain plain instead of receiving invented semantics.
 - Highlights recognized heredoc bodies independently as Python, JavaScript, TypeScript, Ruby, Perl, PHP, Lua, Fish, PowerShell, JSON, SQL, HTML, CSS, or Shell.
 - Recognizes quoted `python -c`, `node -e`, `ruby -e`, `perl -e`, `php -r`, `lua -e`, `fish -c`, and `pwsh`/`powershell -Command` script bodies. PowerShell cmdlet names, named parameters, comparison operators, and scoped or braced variables receive separate syntax roles.
@@ -18,7 +20,7 @@ The command detail inside a tool approval card — the composer prompt shown bef
 - Only `bash` commands enter the highlighting and formatting pipeline. `terminal_send` text and any other tool's command detail stay raw text, exactly like the native renderer; a tool without a command detail keeps showing nothing.
 - The same per-language preferences apply automatically, with no new settings: an enabled, available formatter formats the command asynchronously — highlighting appears first, the formatted layout upgrades in place, and a missing or failing formatter falls back to the conservative CST layout. Disabling pretty printing keeps semantic highlighting with the original layout, just like the tool card. The 200,000-character plain-text limit and the 100-character auto-format minimum are inherited.
 - A **Copy original** button always copies the original command, even when the display is formatted. Allow/Reject decisions and their keyboard shortcuts are untouched; the Host still executes the original arguments.
-- Multi-line commands keep their line breaks (`white-space: pre-wrap`), fixing the native collapse of newlines in the approval detail.
+- Multi-line Bash commands keep their line breaks (`white-space: pre-wrap`), fixing the native collapse of newlines in the approval detail. Non-Bash details retain the native text rendering instead.
 - Command text keeps the monospace code family but follows the approval card's body-text size (13px / 20px line height) instead of the tool card's compact code size, so the detail sits evenly with the surrounding prompt text.
 
 ### Plugin manager approvals

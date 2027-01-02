@@ -29437,6 +29437,144 @@ ${JSON.stringify(symbolNames, null, 2)}`);
     }
   });
 
+  // src/tool-model.cjs
+  var require_tool_model = __commonJS2({
+    "src/tool-model.cjs"(exports2, module2) {
+      "use strict";
+      function firstLine(text) {
+        const newline = text.indexOf("\n");
+        return newline < 0 ? text : text.slice(0, newline);
+      }
+      function resultText(block) {
+        const parts2 = block.content.map((part) => part.type === "text" ? part.text : JSON.stringify(part, null, 2));
+        if (parts2.length === 0 && block.error !== void 0) parts2.push(`${block.error.name}: ${block.error.code}`);
+        return parts2.reduce((text, part, index) => text + (index === 0 || text.endsWith("\n") ? "" : "\n") + part, "");
+      }
+      function parseCall(block) {
+        if (!("kind" in block) && block.phase === "preparing") return null;
+        const call = "kind" in block ? block.call : block;
+        if (call == null) return null;
+        try {
+          const args2 = JSON.parse(call.argsRaw);
+          if (typeof args2 !== "object" || args2 === null || Array.isArray(args2)) return null;
+          return { name: call.name, args: args2 };
+        } catch {
+          return null;
+        }
+      }
+      function rowModel2(block) {
+        const done = "kind" in block;
+        const argsRaw = done ? block.call?.argsRaw ?? "" : block.phase === "start" ? block.argsRaw : null;
+        const parsed = parseCall(block);
+        const streamedDescription = block.args?.text?.("description");
+        const fallback = parsed?.args.description ?? parsed?.args.command ?? argsRaw ?? block.callId;
+        const summary = firstLine(streamedDescription || fallback || "");
+        const stopped = done && typeof block.meta === "object" && block.meta !== null && !Array.isArray(block.meta) && block.meta.stopped === true;
+        const state = !done ? block.phase === "preparing" ? "preparing" : "running" : block.error?.code === "interrupted" ? "stopped" : block.isError || stopped ? "error" : "ok";
+        const output2 = done ? resultText(block) || null : null;
+        return {
+          argsRaw,
+          bodyRaw: argsRaw === "" ? null : argsRaw,
+          output: output2,
+          summary,
+          state,
+          errorSummary: state === "error" && output2 !== null ? firstLine(output2) : null
+        };
+      }
+      function formatBody2(raw) {
+        if (raw == null) return null;
+        try {
+          return JSON.stringify(JSON.parse(raw), null, 2);
+        } catch {
+          return raw;
+        }
+      }
+      function isAbsolute(path) {
+        return path.startsWith("/") || /^[A-Za-z]:[/\\]/.test(path) || path.startsWith("\\\\");
+      }
+      function resolvePath(cwd, path) {
+        if (isAbsolute(path) || cwd == null || cwd === "") return path;
+        const separator = cwd.includes("\\") && !cwd.includes("/") ? "\\" : "/";
+        return `${cwd.replace(/[/\\]+$/, "")}${separator}${path.replace(/^(?:\.?[/\\])+/, "")}`;
+      }
+      function normalizePath(path) {
+        if (!/(?:^|[/\\])\.\.?(?:[/\\]|$)/.test(path)) return path;
+        const separator = path.includes("\\") && !path.includes("/") ? "\\" : "/";
+        const rooted = /^[/\\]/.test(path);
+        const drive = /^[A-Za-z]:/.exec(path)?.[0] ?? "";
+        const kept = [];
+        for (const segment of path.slice(drive.length).split(/[/\\]/)) {
+          if (segment === "" || segment === ".") continue;
+          if (segment === "..") {
+            if (kept.length > 0 && kept.at(-1) !== "..") kept.pop();
+            else if (!rooted && drive === "") kept.push(segment);
+          } else kept.push(segment);
+        }
+        const leading = rooted || drive !== "" ? separator : "";
+        return `${drive}${leading}${kept.join(separator)}`;
+      }
+      function singleResultText(block) {
+        if (!("kind" in block) || block.content.length !== 1) return void 0;
+        const part = block.content[0];
+        return part?.type === "text" ? part.text : void 0;
+      }
+      var OMISSION = /^\((?:Omitted [1-9][0-9]* bytes\.|More bytes were omitted\.)\) Full formatted result stored at: /;
+      function hasSpillNotice(text) {
+        return text.endsWith(")") && text.split("\n").some((line) => OMISSION.test(line) && line.includes(". "));
+      }
+      function shellCall(block) {
+        const parsed = parseCall(block);
+        if (parsed?.name !== "bash") return null;
+        const { command, description, timeoutMs, workdir, run_in_background: background } = parsed.args;
+        if (typeof command !== "string" || command.trim() === "") return null;
+        if (timeoutMs !== void 0 && (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) return null;
+        if (workdir !== void 0 && typeof workdir !== "string") return null;
+        if (background !== void 0 && typeof background !== "boolean") return null;
+        if (description === void 0) return { command, description, workdir: void 0, persistent: true, background: false };
+        if (typeof description !== "string" || description.trim() === "") return null;
+        return { command, description, workdir, persistent: false, background: background === true };
+      }
+      function parseExitStatus(text) {
+        const signal = /\n\[killed by signal: ([^\]\n]+)\]$/.exec(text);
+        if (signal?.[1] !== void 0) return { output: text.slice(0, signal.index), signal: signal[1] };
+        const exit = /\n\[exit code: (-?\d+|null)\]$/.exec(text);
+        if (exit?.[1] !== void 0) return { output: text.slice(0, exit.index), exitCode: exit[1] === "null" ? null : Number(exit[1]) };
+        return { output: text, exitCode: 0 };
+      }
+      function terminalModel2(block, sessionCwd) {
+        const call = shellCall(block);
+        if (call === null) return null;
+        const done = "kind" in block;
+        const recordedCwd = done && typeof block.meta === "object" && block.meta !== null && !Array.isArray(block.meta) && typeof block.meta.cwd === "string" && isAbsolute(block.meta.cwd) ? block.meta.cwd : void 0;
+        const requestedCwd = call.workdir !== void 0 && isAbsolute(call.workdir) ? normalizePath(call.workdir) : void 0;
+        const cwd = !done ? requestedCwd : recordedCwd ?? (block.parentCallId === void 0 ? call.workdir ? normalizePath(resolvePath(sessionCwd, call.workdir)) : sessionCwd : requestedCwd);
+        if (!done) return { ...call, cwd, output: void 0, running: true };
+        if (block.isError || call.persistent || singleResultText(block) !== void 0 && hasSpillNotice(singleResultText(block))) return null;
+        if (call.background) return { ...call, cwd, output: void 0, running: false };
+        const output2 = singleResultText(block);
+        if (output2 === void 0) return null;
+        return { ...call, cwd, ...parseExitStatus(output2), running: false };
+      }
+      function terminalFailed2(model) {
+        return model !== null && !model.running && !model.background && (model.exitCode !== void 0 && model.exitCode !== 0 || model.signal !== void 0);
+      }
+      function genericBodyModel2(block, model, terminal) {
+        const shell = shellCall(block);
+        const settled = "kind" in block;
+        return terminal === null && (model.state === "error" || model.state === "stopped" || settled && (shell?.persistent === true || shell?.background === true || hasSpillNotice(model.output ?? ""))) && (model.bodyRaw !== null || model.output !== null);
+      }
+      module2.exports = {
+        resultText,
+        rowModel: rowModel2,
+        formatBody: formatBody2,
+        hasSpillNotice,
+        terminalModel: terminalModel2,
+        terminalFailed: terminalFailed2,
+        genericBodyModel: genericBodyModel2
+      };
+    }
+  });
+
   // node_modules/zod/v4/core/util.js
   var util_exports = {};
   __export2(util_exports, {
@@ -50176,6 +50314,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
   var { paletteStyle } = require_palette2();
   var { approvalRoot, approvalCommandOf, approvalDisplay } = require_approval();
   var { splitApprovalTitle } = require_approval_title();
+  var { rowModel, formatBody, terminalModel, terminalFailed, genericBodyModel } = require_tool_model();
   var remoteContribution = (init_typert_remote_client(), __toCommonJS2(typert_remote_client_exports)).default;
   window.__ModuleLoader__.load({
     id: "dsh-pretty-printing",
@@ -50209,123 +50348,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         capabilities = value === null ? null : normalizeCapabilities(value);
         for (const listener of capabilityListeners) listener();
       };
-      function firstLine(text) {
-        const newline = text.indexOf("\n");
-        return newline < 0 ? text : text.slice(0, newline);
-      }
-      function resultText(block) {
-        const parts2 = block.content.map((part) => part.type === "text" ? part.text : JSON.stringify(part, null, 2));
-        if (parts2.length === 0 && block.error !== void 0) parts2.push(`${block.error.name}: ${block.error.code}`);
-        return parts2.join("\n");
-      }
-      function parseCall(block) {
-        if (!("kind" in block) && block.phase === "preparing") return null;
-        const call = "kind" in block ? block.call : block;
-        if (call == null) return null;
-        try {
-          const args2 = JSON.parse(call.argsRaw);
-          if (typeof args2 !== "object" || args2 === null || Array.isArray(args2)) return null;
-          return { name: call.name, args: args2 };
-        } catch {
-          return null;
-        }
-      }
-      function rowModel(block) {
-        const done = "kind" in block;
-        const argsRaw = done ? block.call?.argsRaw ?? "" : block.phase === "start" ? block.argsRaw : null;
-        const parsed = parseCall(block);
-        const streamedDescription = block.args?.text?.("description");
-        const fallback = parsed?.args.description ?? parsed?.args.command ?? argsRaw ?? block.callId;
-        const summary = firstLine(streamedDescription || fallback || "");
-        const stopped = done && typeof block.meta === "object" && block.meta !== null && !Array.isArray(block.meta) && block.meta.stopped === true;
-        const state = !done ? block.phase === "preparing" ? "preparing" : "running" : block.error?.code === "interrupted" ? "stopped" : block.isError || stopped ? "error" : "ok";
-        const output2 = done ? resultText(block) || null : null;
-        return {
-          argsRaw,
-          bodyRaw: argsRaw === "" ? null : argsRaw,
-          output: output2,
-          summary,
-          state,
-          errorSummary: state === "error" && output2 !== null ? firstLine(output2) : null
-        };
-      }
-      function formatBody(raw) {
-        if (raw == null) return null;
-        try {
-          return JSON.stringify(JSON.parse(raw), null, 2);
-        } catch {
-          return raw;
-        }
-      }
-      function isAbsolute(path) {
-        return path.startsWith("/") || /^[A-Za-z]:[/\\]/.test(path) || path.startsWith("\\\\");
-      }
-      function resolvePath(cwd, path) {
-        if (isAbsolute(path) || cwd == null || cwd === "") return path;
-        const separator = cwd.includes("\\") && !cwd.includes("/") ? "\\" : "/";
-        return `${cwd.replace(/[/\\]+$/, "")}${separator}${path.replace(/^(?:\.?[/\\])+/, "")}`;
-      }
-      function normalizePath(path) {
-        if (!/(?:^|[/\\])\.\.?(?:[/\\]|$)/.test(path)) return path;
-        const separator = path.includes("\\") && !path.includes("/") ? "\\" : "/";
-        const rooted = /^[/\\]/.test(path);
-        const drive = /^[A-Za-z]:/.exec(path)?.[0] ?? "";
-        const kept = [];
-        for (const segment of path.slice(drive.length).split(/[/\\]/)) {
-          if (segment === "" || segment === ".") continue;
-          if (segment === "..") {
-            if (kept.length > 0 && kept.at(-1) !== "..") kept.pop();
-            else if (!rooted && drive === "") kept.push(segment);
-          } else kept.push(segment);
-        }
-        const leading = rooted || drive !== "" ? separator : "";
-        return `${drive}${leading}${kept.join(separator)}`;
-      }
-      function singleResultText(block) {
-        if (!("kind" in block) || block.content.length !== 1) return void 0;
-        const part = block.content[0];
-        return part?.type === "text" ? part.text : void 0;
-      }
-      const OMISSION = /^\((?:Omitted [1-9][0-9]* bytes\.|More bytes were omitted\.)\) Full formatted result stored at: /;
-      function hasSpillNotice(text) {
-        return text.endsWith(")") && text.split("\n").some((line) => OMISSION.test(line) && line.includes(". "));
-      }
-      function shellCall(block) {
-        const parsed = parseCall(block);
-        if (parsed?.name !== "bash") return null;
-        const { command, description, timeoutMs, workdir, run_in_background: background } = parsed.args;
-        if (typeof command !== "string" || command.trim() === "") return null;
-        if (timeoutMs !== void 0 && (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) return null;
-        if (workdir !== void 0 && typeof workdir !== "string") return null;
-        if (background !== void 0 && typeof background !== "boolean") return null;
-        if (description === void 0) return { command, description, workdir: void 0, persistent: true, background: false };
-        if (typeof description !== "string" || description.trim() === "") return null;
-        return { command, description, workdir, persistent: false, background: background === true };
-      }
-      function parseExitStatus(text) {
-        const signal = /\n\[killed by signal: ([^\]\n]+)\]$/.exec(text);
-        if (signal?.[1] !== void 0) return { output: text.slice(0, signal.index), signal: signal[1] };
-        const exit = /\n\[exit code: (-?\d+|null)\]$/.exec(text);
-        if (exit?.[1] !== void 0) return { output: text.slice(0, exit.index), exitCode: exit[1] === "null" ? null : Number(exit[1]) };
-        return { output: text, exitCode: 0 };
-      }
-      function terminalModel(block, sessionCwd) {
-        const call = shellCall(block);
-        if (call === null) return null;
-        const done = "kind" in block;
-        const recordedCwd = done && typeof block.meta === "object" && block.meta !== null && typeof block.meta.cwd === "string" && isAbsolute(block.meta.cwd) ? block.meta.cwd : void 0;
-        const requestedCwd = call.workdir !== void 0 && isAbsolute(call.workdir) ? normalizePath(call.workdir) : void 0;
-        const cwd = recordedCwd ?? (block.parentCallId === void 0 ? call.workdir ? normalizePath(resolvePath(sessionCwd, call.workdir)) : sessionCwd : requestedCwd);
-        if (!done) return { ...call, cwd, output: void 0, running: true };
-        if (block.isError || call.persistent || singleResultText(block) !== void 0 && hasSpillNotice(singleResultText(block))) return null;
-        if (call.background) return { ...call, cwd, output: void 0, running: false };
-        const output2 = singleResultText(block);
-        if (output2 === void 0) return null;
-        return { ...call, cwd, ...parseExitStatus(output2), running: false };
-      }
-      function terminalFailed(model) {
-        return model !== null && !model.running && !model.background && (model.exitCode !== void 0 && model.exitCode !== 0 || model.signal !== void 0);
-      }
       function Icon({ path, size = 16 }) {
         return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, ...path.map((d2, index) => h("path", { d: d2, key: index })));
       }
@@ -50621,9 +50643,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         const failed = terminalFailed(terminal);
         const state = model.state === "ok" && failed ? "error" : model.state;
         const { expanded, toggle } = useDisclosure();
-        const shell = shellCall(block);
-        const settled = "kind" in block;
-        const genericBody = terminal === null && (model.state === "error" || model.state === "stopped" || settled && (shell?.persistent === true || shell?.background === true || hasSpillNotice(model.output ?? "")));
+        const genericBody = genericBodyModel(block, model, terminal);
         const expandable = terminal !== null || genericBody;
         const open2 = expanded && expandable;
         const body2 = open2 && genericBody ? formatBody(model.bodyRaw) : null;
@@ -50685,12 +50705,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         const formatted = hasLayout && command.length >= AUTO_FORMAT_MIN_CHARS;
         const { copy, copyLabel, copyFailed } = useCopyCommand(model, t, "copyOriginal");
         if (display === "none") return null;
-        if (display === "raw") return h(
-          "div",
-          { className: "dsh-sh-approval" },
-          h("style", null, paletteStyle() + CSS),
-          h("pre", { className: "dsh-sh-command" }, command)
-        );
+        if (display === "raw") return command;
         return h(
           "div",
           { className: "dsh-sh-approval" },
