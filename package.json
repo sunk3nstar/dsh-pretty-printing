@@ -1,6 +1,6 @@
 {
   "name": "dsh-pretty-printing",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Syntax-highlight and CST-format Shell tool commands and embedded scripts in DeepSeek Harness.",
   "type": "module",
