@@ -663,7 +663,7 @@ window.__ModuleLoader__.load({
           ctx.effect(() => unmount, 'pretty printing Remote')
           // $mount provides the namespace service; only a scoped inject may wait for it,
           // never the top-level inject (that would deadlock before apply runs).
-          ctx.inject(['remote.prettyPrinting'], inner => {
+          ctx.inject(['remote:prettyPrinting'], inner => {
             formatFish = (request, signal) => inner.remote.prettyPrinting.formatFish(request, signal)
             formatPython = (request, signal) => inner.remote.prettyPrinting.formatPython(request, signal)
             let capabilityController = null

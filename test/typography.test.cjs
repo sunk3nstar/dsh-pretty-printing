@@ -44,7 +44,7 @@ test('settings mark unavailable host formatters and fall fish back to tree-sitte
 })
 
 test('bash toolview shadows the native registration and the remote namespace is scoped-injected', () => {
-  assert.ok(source.includes("ctx.inject(['remote.prettyPrinting']"))
+  assert.ok(source.includes("ctx.inject(['remote:prettyPrinting']"))
   assert.ok(source.includes("inject: ['slots', 'locale', 'remote', 'configForms']"))
   assert.ok(source.includes('priority: -1'))
 })

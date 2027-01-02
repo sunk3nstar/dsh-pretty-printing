@@ -50837,7 +50837,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           try {
             const unmount = await ctx.remote.$mount(remoteContribution);
             ctx.effect(() => unmount, "pretty printing Remote");
-            ctx.inject(["remote.prettyPrinting"], (inner) => {
+            ctx.inject(["remote:prettyPrinting"], (inner) => {
               formatFish = (request, signal) => inner.remote.prettyPrinting.formatFish(request, signal);
               formatPython = (request, signal) => inner.remote.prettyPrinting.formatPython(request, signal);
               let capabilityController = null;
